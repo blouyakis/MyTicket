@@ -12,3 +12,8 @@ export async function deliverFile(bytes: Uint8Array, filename: string, mimeType:
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing isn’t available on this device.');
   await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: filename, UTI: mimeType === 'application/pdf' ? 'com.adobe.pdf' : 'public.jpeg' });
 }
+
+/** Reads a picked file's text on a phone. */
+export async function readPickedText(asset: { uri: string }): Promise<string> {
+  return new File(asset.uri).text();
+}

@@ -10,3 +10,9 @@ export async function deliverFile(bytes: Uint8Array, filename: string, mimeType:
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+
+/** Reads a picked file's text in a browser. */
+export async function readPickedText(asset: { uri: string; file?: File }): Promise<string> {
+  if (asset.file) return asset.file.text();
+  return (await fetch(asset.uri)).text();
+}

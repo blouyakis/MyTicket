@@ -14,6 +14,7 @@ MyTicket keeps a mariner's licenses, certificates and medical card in one list o
 | **Sign-off sheet** | A PDF for one vessel's owner: every trip aboard, the total, and lines for name, signature and date. |
 | **Summary** | One page of current credentials and sea time to show a captain, copy into a message, or download as a PDF (with credential photos if you want them). |
 | **Accounts** | Email and password sign-in. Your records follow you to any device. |
+| **Import a backup** | On the Summary tab, bring in the `.json` backup saved from the MyTicket artifact: credentials, their photos, trips and your name. Records already in your account are skipped, so importing the same file twice is safe. |
 
 The AI features from the artifact (reading a credential photo, logging a trip from plain words, renewal steps) aren't in this version yet.
 
@@ -38,7 +39,9 @@ npm install
 ### 2. Create the Supabase project
 
 1. In the [Supabase dashboard](https://supabase.com/dashboard), create a new project.
-2. Open **SQL Editor**, paste the contents of [`supabase/migrations/20261209000000_myticket.sql`](supabase/migrations/20261209000000_myticket.sql), and run it. This creates the tables, the security rules that keep each mariner's data private, and the photo bucket. It's safe to run again.
+2. Open **SQL Editor** and run each file in [`supabase/migrations/`](supabase/migrations/) in order (paste its contents, then **Run**). Both are safe to run again.
+   - [`20261209000000_myticket.sql`](supabase/migrations/20261209000000_myticket.sql) creates the tables, the security rules that keep each mariner's data private, and the photo bucket.
+   - [`20261209010000_grants.sql`](supabase/migrations/20261209010000_grants.sql) lets signed-in users reach those tables. Newer Supabase projects don't grant this automatically; without it, every load and save fails with "permission denied".
 3. Under **Authentication > Sign In / Providers > Email**, decide on email confirmation. With it on (the default), new accounts must click a link in their email before signing in. For quick testing you can turn it off.
 
 ### 3. Connect the app

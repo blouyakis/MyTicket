@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   credStatus, inclusiveDays, parseDate, tripDays, tripYear, tripsForYear, tripYears, vesselTotals,
   byExpiration, validateTrip, validateCredential, buildSummaryText, warnWindow,
+  parseBackup, credentialMatchKey, tripMatchKey,
   type Credential, type Trip,
 } from './logic';
 
@@ -98,4 +99,49 @@ test('summary text lists current, expired and totals', () => {
   assert.match(text, /- TWIC \(No\. T1\)/);
   assert.match(text, /Expired\n- Old/);
   assert.match(text, /Total: 3 days on 1 vessel/);
+});
+
+test('parseBackup reads an artifact backup', () => {
+  const b = parseBackup(JSON.stringify({
+    app: 'MyTicket', version: 1, profile: { name: ' Pat Doe ' },
+    credentials: [
+      { id: 'a', name: 'Medical certificate', type: 'Medical', number: '123', issueDate: '2026-02-12', expirationDate: '2031-02-12', issuer: 'USCG' },
+      { id: 'b', name: 'STCW Basic Training', type: 'Certificate', issueDate: '', expirationDate: '' },
+      { id: 'c', name: '', type: 'License' },
+      { id: 'd', name: 'Odd type', type: 'Badge', warnDays: '180' },
+    ],
+    trips: [
+      { vessel: 'Ocean Star', days: 99, startDate: '2026-10-05', endDate: '2026-10-14', role: 'Observer', notes: 'Wind' },
+      { vessel: 'Atlantic Prince', days: 2, startDate: '', endDate: '', year: '2025', role: 'Deckhand', notes: '' },
+      { vessel: 'Bad dates', days: 3, startDate: '2026-10-14', endDate: '2026-10-05' },
+    ],
+    photos: { a: 'data:image/jpeg;base64,AAAA', b: 'data:image/png;base64,BBBB' },
+  }));
+  assert.equal(b.profileName, 'Pat Doe');
+  assert.equal(b.credentials.length, 3);
+  assert.equal(b.credentials[0].photoBase64, 'AAAA');
+  assert.equal(b.credentials[1].photoBase64, null);
+  assert.equal(b.photosSkipped, 1);
+  assert.equal(b.credentials[2].input.type, 'Other');
+  assert.equal(b.credentials[2].input.warnDays, 180);
+  assert.equal(b.trips.length, 2);
+  assert.equal(b.trips[1].year, 2025);
+  assert.equal(b.skipped.length, 2);
+});
+
+test('parseBackup refuses files that are not MyTicket backups', () => {
+  assert.throws(() => parseBackup('not json'), /isn’t a MyTicket backup/);
+  assert.throws(() => parseBackup(JSON.stringify({ app: 'Other', trips: [] })), /isn’t a MyTicket backup/);
+});
+
+test('match keys find the same record again', () => {
+  assert.equal(
+    credentialMatchKey(cred({ name: 'TWIC ', type: 'ID card', number: 'A1', expirationDate: '2030-01-01' })),
+    credentialMatchKey(cred({ name: 'twic', type: 'ID card', number: 'a1', expirationDate: '2030-01-01' })),
+  );
+  // a saved dated trip stores the day count from its dates and no year
+  const imported = trip({ vessel: 'Ocean  Star', days: 99, startDate: '2026-10-05', endDate: '2026-10-14', year: 2026, notes: 'Wind' });
+  const saved = trip({ vessel: 'ocean star', days: 10, startDate: '2026-10-05', endDate: '2026-10-14', year: null, notes: 'Wind' });
+  assert.equal(tripMatchKey(imported), tripMatchKey(saved));
+  assert.notEqual(tripMatchKey(saved), tripMatchKey({ ...saved, notes: 'Other trip' }));
 });

@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CREDENTIAL_TYPES, type Credential, type CredentialInput, type CredentialType, type Trip, type TripInput, inclusiveDays } from './logic';
+import { CREDENTIAL_TYPES, type Credential, type CredentialInput, type CredentialType, type ParsedBackup, type Trip, type TripInput, credentialMatchKey, inclusiveDays, tripMatchKey } from './logic';
 import { deletePhoto, photoPathFor, uploadPhoto, type PreparedPhoto } from './photos';
 import { supabase, supabaseConfigured } from './supabase';
 
@@ -156,7 +156,10 @@ type DataState = {
   saveTrip(input: TripInput, id: string | null): Promise<void>;
   deleteTrip(id: string): Promise<void>;
   saveProfileName(name: string): Promise<void>;
+  importBackup(backup: ParsedBackup): Promise<ImportResult>;
 };
+
+export type ImportResult = { credentials: number; photos: number; photoFailed: number; trips: number; alreadyHere: number; failed: number };
 
 const DataContext = createContext<DataState | null>(null);
 
@@ -251,10 +254,37 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setProfileName(name.trim());
   }, [userId]);
 
+  /** Adds a backup's records, skipping any already saved, so importing the same file twice is harmless. */
+  const importBackup = useCallback<DataState['importBackup']>(async backup => {
+    const result: ImportResult = { credentials: 0, photos: 0, photoFailed: 0, trips: 0, alreadyHere: 0, failed: 0 };
+    const haveCreds = new Set(credentials.map(credentialMatchKey));
+    const haveTrips = new Set(trips.map(tripMatchKey));
+    for (const { input, photoBase64 } of backup.credentials) {
+      const key = credentialMatchKey(input);
+      if (haveCreds.has(key)) { result.alreadyHere++; continue; }
+      let id: string;
+      try { id = await saveCredential(input, null, undefined); } catch { result.failed++; continue; }
+      haveCreds.add(key);
+      result.credentials++;
+      if (photoBase64) {
+        // attached in a second step, so a failed upload leaves the credential saved without its photo
+        try { await saveCredential(input, id, { previewUri: '', base64: photoBase64 }); result.photos++; }
+        catch { result.photoFailed++; }
+      }
+    }
+    for (const input of backup.trips) {
+      const key = tripMatchKey(input);
+      if (haveTrips.has(key)) { result.alreadyHere++; continue; }
+      try { await saveTrip(input, null); haveTrips.add(key); result.trips++; } catch { result.failed++; }
+    }
+    if (backup.profileName && !profileName) await saveProfileName(backup.profileName).catch(() => undefined);
+    return result;
+  }, [credentials, trips, profileName, saveCredential, saveTrip, saveProfileName]);
+
   const value = useMemo<DataState>(() => ({
     credentials, trips, profileName, loading, loadError, refresh,
-    saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName,
-  }), [credentials, trips, profileName, loading, loadError, refresh, saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName]);
+    saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName, importBackup,
+  }), [credentials, trips, profileName, loading, loadError, refresh, saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName, importBackup]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

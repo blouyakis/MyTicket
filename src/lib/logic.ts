@@ -245,3 +245,83 @@ export function buildSummaryText(name: string, credentials: Credential[], trips:
 export function slug(s: string): string {
   return (s || 'file').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'file';
 }
+
+/* ---------- Backup import (files exported by the MyTicket artifact) ---------- */
+
+export type BackupCredential = { input: CredentialInput; photoBase64: string | null };
+export type ParsedBackup = {
+  profileName: string;
+  credentials: BackupCredential[];
+  trips: TripInput[];
+  /** Entries that couldn't be read, with the reason, so the mariner can re-enter them. */
+  skipped: string[];
+  /** Photos that came with the file but couldn't be used (not a JPEG). */
+  photosSkipped: number;
+};
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
+const intOrNull = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  return Number.isInteger(n) ? n : null;
+};
+
+/**
+ * Reads a MyTicket backup (the artifact's "Download backup" JSON) into inputs ready to save.
+ * Throws a plain-language error when the file isn't a MyTicket backup at all.
+ */
+export function parseBackup(text: string): ParsedBackup {
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { throw new Error('That file isn’t a MyTicket backup. Choose the .json file MyTicket saved.'); }
+  const d = data as Record<string, unknown>;
+  if (!d || typeof d !== 'object' || d.app !== 'MyTicket' || (!Array.isArray(d.credentials) && !Array.isArray(d.trips))) {
+    throw new Error('That file isn’t a MyTicket backup. Choose the .json file MyTicket saved.');
+  }
+  const photos = (d.photos && typeof d.photos === 'object' ? d.photos : {}) as Record<string, unknown>;
+  const out: ParsedBackup = {
+    profileName: str((d.profile as Record<string, unknown> | undefined)?.name).trim(),
+    credentials: [], trips: [], skipped: [], photosSkipped: 0,
+  };
+
+  for (const raw of (Array.isArray(d.credentials) ? d.credentials : []) as Record<string, unknown>[]) {
+    const type = (CREDENTIAL_TYPES as readonly string[]).includes(str(raw?.type)) ? (str(raw.type) as CredentialType) : 'Other';
+    const warn = intOrNull(raw?.warnDays);
+    const input: CredentialInput = {
+      name: str(raw?.name).trim(), type, number: str(raw?.number).trim(),
+      issueDate: str(raw?.issueDate), expirationDate: str(raw?.expirationDate), issuer: str(raw?.issuer).trim(),
+      warnDays: warn && warn >= 1 && warn <= 366 ? warn : null,
+    };
+    const errors = Object.values(validateCredential(input));
+    if (errors.length) { out.skipped.push('Credential “' + (input.name || 'no name') + '”: ' + errors[0]); continue; }
+    let photoBase64: string | null = null;
+    const photo = str(photos[str(raw?.id)]);
+    if (photo) {
+      const m = /^data:image\/jpe?g;base64,(.+)$/i.exec(photo);
+      if (m) photoBase64 = m[1]; else out.photosSkipped++;
+    }
+    out.credentials.push({ input, photoBase64 });
+  }
+
+  for (const raw of (Array.isArray(d.trips) ? d.trips : []) as Record<string, unknown>[]) {
+    const input: TripInput = {
+      vessel: str(raw?.vessel).trim(), days: intOrNull(raw?.days) ?? 0,
+      startDate: str(raw?.startDate), endDate: str(raw?.endDate), year: intOrNull(raw?.year),
+      role: str(raw?.role).trim(), notes: str(raw?.notes).trim(),
+    };
+    if (input.year !== null && (input.year < 1950 || input.year > 2100)) input.year = null;
+    const errors = Object.values(validateTrip(input));
+    if (errors.length) { out.skipped.push('Trip on “' + (input.vessel || 'no vessel') + '”: ' + errors[0]); continue; }
+    out.trips.push(input);
+  }
+  return out;
+}
+
+/** Same credential, for skipping ones already saved when a backup is imported twice. */
+export function credentialMatchKey(c: Pick<Credential, 'name' | 'type' | 'number' | 'expirationDate'>): string {
+  return [c.name.trim().toLowerCase(), c.type, c.number.trim().toLowerCase(), c.expirationDate].join('|');
+}
+
+/** Same trip: same vessel, dates or year, days and notes. */
+export function tripMatchKey(t: Pick<Trip, 'vessel' | 'startDate' | 'endDate' | 'year' | 'days' | 'notes'>): string {
+  const dated = !!(t.startDate || t.endDate);
+  return [vesselKey(t.vessel), t.startDate, t.endDate, dated ? '' : t.year ?? '', tripDays(t), t.notes.trim().toLowerCase()].join('|');
+}
