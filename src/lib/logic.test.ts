@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  credStatus, inclusiveDays, parseDate, tripDays, tripYear, tripsForYear, tripYears, vesselTotals,
+  byExpiration, validateTrip, validateCredential, buildSummaryText, warnWindow,
+  type Credential, type Trip,
+} from './logic';
+
+const TODAY = '2026-10-17';
+const cred = (over: Partial<Credential>): Credential => ({
+  id: Math.random().toString(36), name: 'X', type: 'License', number: '', issueDate: '', expirationDate: '',
+  issuer: '', warnDays: null, photoPath: null, createdAt: '2026-01-01T00:00:00Z', ...over,
+});
+const trip = (over: Partial<Trip>): Trip => ({
+  id: Math.random().toString(36), vessel: 'Ocean Star', days: 1, startDate: '', endDate: '', year: null,
+  role: '', notes: '', createdAt: '2026-01-01T00:00:00Z', ...over,
+});
+
+test('parseDate rejects impossible dates', () => {
+  assert.equal(parseDate('2029-02-30'), null);
+  assert.equal(parseDate('2026-13-01'), null);
+  assert.ok(parseDate('2028-02-29'));
+});
+
+test('inclusive day counts include first and last day', () => {
+  assert.equal(inclusiveDays('2026-10-05', '2026-10-10'), 6);
+  assert.equal(inclusiveDays('2026-10-05', '2026-10-05'), 1);
+  assert.equal(inclusiveDays('2025-12-30', '2026-01-02'), 4);
+  assert.equal(inclusiveDays('2026-10-10', '2026-10-05'), null);
+});
+
+test('status boundaries with default 90-day window', () => {
+  assert.equal(credStatus(cred({ expirationDate: '2026-10-16' }), TODAY).key, 'expired');
+  assert.equal(credStatus(cred({ expirationDate: '2026-10-17' }), TODAY).short, 'Due today');
+  assert.equal(credStatus(cred({ expirationDate: '2027-01-15' }), TODAY).short, '90 days left');
+  assert.equal(credStatus(cred({ expirationDate: '2027-01-16' }), TODAY).key, 'valid');
+  assert.equal(credStatus(cred({}), TODAY).key, 'none');
+});
+
+test('custom warning window', () => {
+  const c = cred({ expirationDate: '2027-05-05', warnDays: 240 }); // 200 days out
+  assert.equal(warnWindow(c), 240);
+  assert.equal(credStatus(c, TODAY).key, 'soon');
+  assert.equal(credStatus({ ...c, warnDays: null }, TODAY).key, 'valid');
+});
+
+test('sort puts soonest first and undated last', () => {
+  const list = [cred({ name: 'B', expirationDate: '2027-01-01' }), cred({ name: 'None' }), cred({ name: 'A', expirationDate: '2026-11-01' })];
+  assert.deepEqual(list.sort(byExpiration).map(c => c.name), ['A', 'B', 'None']);
+});
+
+test('dates decide trip days, even if a different number was saved', () => {
+  assert.equal(tripDays(trip({ days: 10, startDate: '2026-10-05', endDate: '2026-10-10' })), 6);
+  assert.equal(tripDays(trip({ days: 8 })), 8);
+});
+
+test('vessel totals merge case and spacing', () => {
+  const t = vesselTotals([trip({ vessel: 'Ocean Star', days: 3 }), trip({ vessel: ' ocean  star ', days: 4 }), trip({ vessel: 'Sea Hawk', days: 12 })]);
+  assert.deepEqual(t.map(v => [v.name, v.days, v.trips]), [['Sea Hawk', 12, 1], ['Ocean Star', 7, 2]]);
+});
+
+test('year filter: dated, year-only and undated trips', () => {
+  const trips = [
+    trip({ vessel: 'Ocean Star', startDate: '2026-10-05', endDate: '2026-10-14' }),
+    trip({ vessel: 'Sea Hawk', startDate: '2025-06-01', endDate: '2025-06-12' }),
+    trip({ vessel: 'Atlantic Prince', days: 8, year: 2025 }),
+    trip({ vessel: 'Lady Grace', days: 5 }),
+  ];
+  assert.deepEqual(tripYears(trips), ['2026', '2025']);
+  assert.equal(tripYear(trips[2]), '2025');
+  const sum = (y: string) => tripsForYear(trips, y).reduce((s, t) => s + tripDays(t), 0);
+  assert.equal(sum('all'), 35);
+  assert.equal(sum('2026'), 15);
+  assert.equal(sum('2025'), 25);
+});
+
+test('trip validation', () => {
+  const base = { vessel: 'V', days: 0, startDate: '', endDate: '', year: null, role: '', notes: '' };
+  assert.ok(validateTrip(base).days);
+  assert.ok(validateTrip({ ...base, vessel: '' }).vessel);
+  assert.ok(validateTrip({ ...base, startDate: '2026-10-10', endDate: '2026-10-01' }).endDate);
+  assert.ok(validateTrip({ ...base, startDate: '2025-01-01', endDate: '2026-06-01' }).days);
+  assert.deepEqual(validateTrip({ ...base, days: 1.5 }).days !== undefined, true);
+  assert.deepEqual(validateTrip({ ...base, days: 3 }), {});
+});
+
+test('credential validation', () => {
+  const base = { name: 'X', type: 'License' as const, number: '', issueDate: '', expirationDate: '', issuer: '', warnDays: null };
+  assert.ok(validateCredential({ ...base, name: ' ' }).name);
+  assert.ok(validateCredential({ ...base, issueDate: '2026-05-01', expirationDate: '2026-01-01' }).expirationDate);
+  assert.deepEqual(validateCredential(base), {});
+});
+
+test('summary text lists current, expired and totals', () => {
+  const text = buildSummaryText('Pat', [cred({ name: 'Old', expirationDate: '2026-01-01' }), cred({ name: 'TWIC', number: 'T1' })],
+    [trip({ days: 3 })], TODAY);
+  assert.match(text, /for Pat/);
+  assert.match(text, /- TWIC \(No\. T1\)/);
+  assert.match(text, /Expired\n- Old/);
+  assert.match(text, /Total: 3 days on 1 vessel/);
+});

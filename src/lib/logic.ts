@@ -1,0 +1,247 @@
+/**
+ * MyTicket business rules, ported from the web artifact.
+ * Pure functions only (no React, no Supabase), so they can be unit tested.
+ */
+
+export const CREDENTIAL_TYPES = ['License', 'Endorsement', 'Certificate', 'Medical', 'Training', 'ID card', 'Other'] as const;
+export type CredentialType = (typeof CREDENTIAL_TYPES)[number];
+
+export const SOON_DAYS = 90; // default warning window
+
+export const WARN_OPTIONS: { value: string; label: string }[] = [
+  { value: '', label: '90 days before (default)' },
+  { value: '30', label: '30 days before' },
+  { value: '60', label: '60 days before' },
+  { value: '120', label: '4 months before' },
+  { value: '180', label: '6 months before' },
+  { value: '240', label: '8 months before' },
+  { value: '365', label: '1 year before' },
+];
+
+export const COMMON_CREDENTIALS = [
+  'Merchant Mariner Credential (MMC)', 'Master 100 GRT', 'Master 200 GRT', 'Master 500 GRT', 'Master 1600 GRT',
+  'Mate 200 GRT', 'Towing endorsement', 'STCW Basic Training', 'Medical certificate', 'TWIC',
+  'Radar Observer (Unlimited)', 'ARPA', 'GMDSS Operator', 'First Aid and CPR', 'Able Seafarer Deck',
+  'Proficiency in Survival Craft', 'Vessel Security Officer', 'Global Wind Organisation (GWO)',
+];
+
+export const COMMON_ROLES = ['Master', 'Mate', 'Deckhand', 'Engineer', 'Able seaman', 'Cook', 'Observer'];
+
+/** A credential as the app uses it. Dates are 'YYYY-MM-DD' strings or ''. */
+export type Credential = {
+  id: string;
+  name: string;
+  type: CredentialType;
+  number: string;
+  issueDate: string;
+  expirationDate: string;
+  issuer: string;
+  warnDays: number | null;
+  photoPath: string | null;
+  createdAt: string;
+};
+
+/** A trip. Days are required; dates and year are optional. */
+export type Trip = {
+  id: string;
+  vessel: string;
+  days: number;
+  startDate: string;
+  endDate: string;
+  year: number | null;
+  role: string;
+  notes: string;
+  createdAt: string;
+};
+
+export type StatusKey = 'valid' | 'soon' | 'expired' | 'none';
+export type Status = { key: StatusKey; label: string; short: string };
+
+/* ---------- Dates ---------- */
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+export function toDateStr(d: Date): string {
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+export function todayStr(now: Date = new Date()): string {
+  return toDateStr(now);
+}
+
+/** Parses 'YYYY-MM-DD' into a local Date, or null if it isn't a real calendar date. */
+export function parseDate(s: string | null | undefined): Date | null {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? dt : null;
+}
+
+export function daysUntil(s: string, today: string = todayStr()): number | null {
+  const d = parseDate(s);
+  const t = parseDate(today);
+  if (!d || !t) return null;
+  return Math.round((d.getTime() - t.getTime()) / 86400000);
+}
+
+/** Days from start to end, counting both the first and last day. Null if either is missing or end is before start. */
+export function inclusiveDays(start: string, end: string): number | null {
+  const s = parseDate(start);
+  const e = parseDate(end);
+  if (!s || !e || e < s) return null;
+  return Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
+}
+
+export function fmtDate(s: string): string {
+  const d = parseDate(s);
+  return d ? d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+}
+
+export function plural(n: number, word: string): string {
+  return n + ' ' + word + (n === 1 ? '' : 's');
+}
+
+/* ---------- Credentials (A2, C2) ---------- */
+
+/** How many days ahead a credential counts as "expiring soon": its own setting, or the 90-day default. */
+export function warnWindow(c: Pick<Credential, 'warnDays'>): number {
+  const w = Number(c.warnDays);
+  return Number.isInteger(w) && w > 0 ? w : SOON_DAYS;
+}
+
+export function warnLabel(c: Pick<Credential, 'warnDays'>): string {
+  const match = WARN_OPTIONS.find(o => o.value === (c.warnDays ? String(c.warnDays) : ''));
+  return match ? match.label : plural(warnWindow(c), 'day') + ' before';
+}
+
+/** Works out a credential's status from its expiration date and today's date. */
+export function credStatus(c: Pick<Credential, 'expirationDate' | 'warnDays'>, today: string = todayStr()): Status {
+  const n = daysUntil(c.expirationDate, today);
+  if (n === null) return { key: 'none', label: 'No expiration date recorded', short: 'No date' };
+  if (n < 0) return { key: 'expired', label: n === -1 ? 'Expired yesterday' : 'Expired ' + plural(-n, 'day') + ' ago', short: 'Expired' };
+  if (n === 0) return { key: 'soon', label: 'Expires today', short: 'Due today' };
+  if (n <= warnWindow(c)) return { key: 'soon', label: n === 1 ? 'Expires tomorrow' : 'Expires in ' + plural(n, 'day'), short: plural(n, 'day') + ' left' };
+  return { key: 'valid', label: 'Valid for ' + plural(n, 'more day'), short: 'Valid' };
+}
+
+export function needsAttention(c: Pick<Credential, 'expirationDate' | 'warnDays'>, today?: string): boolean {
+  const k = credStatus(c, today).key;
+  return k === 'soon' || k === 'expired';
+}
+
+/** Soonest expiration first; credentials with no date go last, by name. */
+export function byExpiration(a: Credential, b: Credential): number {
+  if (a.expirationDate && b.expirationDate) return a.expirationDate.localeCompare(b.expirationDate);
+  if (a.expirationDate) return -1;
+  if (b.expirationDate) return 1;
+  return (a.name || '').localeCompare(b.name || '');
+}
+
+/* ---------- Trips (B2, C1) ---------- */
+
+/** Days that count for a trip: the inclusive date range when both dates exist, otherwise the days entered. */
+export function tripDays(t: Pick<Trip, 'startDate' | 'endDate' | 'days'>): number {
+  return inclusiveDays(t.startDate, t.endDate) || Number(t.days) || 0;
+}
+
+/** The year a trip belongs to: from its dates, else its year-only field, else null. */
+export function tripYear(t: Pick<Trip, 'startDate' | 'endDate' | 'year'>): string | null {
+  const d = t.endDate || t.startDate;
+  if (d) return d.slice(0, 4);
+  return t.year ? String(t.year) : null;
+}
+
+export function tripSortKey(t: Trip): string {
+  return (t.endDate || t.startDate || (t.year ? t.year + '-00-00' : '0000')) + '|' + t.createdAt;
+}
+
+export function tripDateText(t: Pick<Trip, 'startDate' | 'endDate' | 'year'>): string {
+  if (t.startDate && t.endDate) return fmtDate(t.startDate) + ' to ' + fmtDate(t.endDate);
+  if (t.endDate) return 'Ended ' + fmtDate(t.endDate);
+  if (t.startDate) return 'Started ' + fmtDate(t.startDate);
+  return t.year ? t.year + ', no exact dates' : 'No dates';
+}
+
+export function vesselKey(name: string): string {
+  return (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export type VesselTotal = { key: string; name: string; days: number; trips: number };
+
+/** C1: total days per vessel, matching names regardless of case or spacing. Largest first. */
+export function vesselTotals(trips: Trip[]): VesselTotal[] {
+  const m = new Map<string, VesselTotal>();
+  for (const t of trips) {
+    const name = (t.vessel || '').trim();
+    if (!name) continue;
+    const k = vesselKey(name);
+    const e = m.get(k) || { key: k, name, days: 0, trips: 0 };
+    e.days += tripDays(t);
+    e.trips += 1;
+    m.set(k, e);
+  }
+  return Array.from(m.values()).sort((a, b) => b.days - a.days);
+}
+
+/**
+ * Trips shown for a year filter. Trips with neither a date nor a year can't be placed,
+ * so they show under every year (the screen explains this with a note).
+ */
+export function tripsForYear(trips: Trip[], year: string): Trip[] {
+  if (year === 'all') return trips;
+  return trips.filter(t => !tripYear(t) || tripYear(t) === year);
+}
+
+export function tripYears(trips: Trip[]): string[] {
+  return Array.from(new Set(trips.map(tripYear).filter((y): y is string => !!y))).sort().reverse();
+}
+
+/* ---------- Validation ---------- */
+
+export type CredentialInput = Omit<Credential, 'id' | 'photoPath' | 'createdAt'>;
+export type TripInput = Omit<Trip, 'id' | 'createdAt'>;
+
+export function validateCredential(f: CredentialInput): Record<string, string> {
+  const er: Record<string, string> = {};
+  if (!f.name.trim()) er.name = 'Enter the credential’s name.';
+  if (f.issueDate && !parseDate(f.issueDate)) er.issueDate = 'Enter a full date.';
+  if (f.expirationDate && !parseDate(f.expirationDate)) er.expirationDate = 'Enter a full date.';
+  if (!er.issueDate && !er.expirationDate && f.issueDate && f.expirationDate && f.expirationDate < f.issueDate) {
+    er.expirationDate = 'The expiration date is before the issue date.';
+  }
+  return er;
+}
+
+export function validateTrip(f: TripInput): Record<string, string> {
+  const er: Record<string, string> = {};
+  const days = tripDays(f);
+  if (!f.vessel.trim()) er.vessel = 'Enter the vessel’s name.';
+  if (f.startDate && !parseDate(f.startDate)) er.startDate = 'Enter a full date.';
+  if (f.endDate && !parseDate(f.endDate)) er.endDate = 'Enter a full date.';
+  if (!er.startDate && !er.endDate && f.startDate && f.endDate && f.endDate < f.startDate) er.endDate = 'The end date is before the start date.';
+  else if (!days || !Number.isInteger(days) || days < 1) er.days = 'Enter the number of days, 1 or more.';
+  else if (days > 366) er.days = 'That’s more than a year. Log long hitches as separate trips.';
+  return er;
+}
+
+/* ---------- Summary text (B1) ---------- */
+
+export function buildSummaryText(name: string, credentials: Credential[], trips: Trip[], today: string = todayStr()): string {
+  const sorted = credentials.slice().sort(byExpiration);
+  const current = sorted.filter(c => credStatus(c, today).key !== 'expired');
+  const expired = sorted.filter(c => credStatus(c, today).key === 'expired');
+  const totals = vesselTotals(trips);
+  const total = totals.reduce((s, v) => s + v.days, 0);
+  const line = (c: Credential) => '- ' + c.name + (c.number ? ' (No. ' + c.number + ')' : '') + (c.expirationDate ? ', expires ' + fmtDate(c.expirationDate) : '');
+  const out = ['Credentials and sea time' + (name ? ' for ' + name : ''), 'As of ' + fmtDate(today), '', 'Current credentials'];
+  out.push(...(current.length ? current.map(line) : ['- None recorded']));
+  if (expired.length) { out.push('', 'Expired'); out.push(...expired.map(line)); }
+  out.push('', 'Sea time by vessel');
+  out.push(...(totals.length ? totals.map(v => '- ' + v.name + ': ' + plural(v.days, 'day')) : ['- None logged']));
+  if (totals.length) out.push('Total: ' + plural(total, 'day') + ' on ' + plural(totals.length, 'vessel'));
+  return out.join('\n');
+}
+
+export function slug(s: string): string {
+  return (s || 'file').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'file';
+}

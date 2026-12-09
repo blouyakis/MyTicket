@@ -1,0 +1,130 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Image, Platform, View } from 'react-native';
+import { CameraIcon } from '../../components/icons';
+import { Combo, DateField, Select } from '../../components/pickers';
+import { Button, DeleteButton, Field, Hint, Input, Row, Screen, useToast } from '../../components/ui';
+import { useData, type PhotoChange } from '../../lib/data';
+import { COMMON_CREDENTIALS, CREDENTIAL_TYPES, WARN_OPTIONS, validateCredential, type CredentialInput, type CredentialType } from '../../lib/logic';
+import { photoUrl, pickPhoto } from '../../lib/photos';
+import { usePalette } from '../../lib/theme';
+
+export default function EditCredential() {
+  const p = usePalette();
+  const toast = useToast();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { credentials, saveCredential, deleteCredential } = useData();
+  const initial = id ? credentials.find(c => c.id === id) : undefined;
+
+  const [f, setF] = useState<CredentialInput>(() => ({
+    name: initial?.name ?? '',
+    type: initial?.type ?? 'License',
+    number: initial?.number ?? '',
+    issueDate: initial?.issueDate ?? '',
+    expirationDate: initial?.expirationDate ?? '',
+    issuer: initial?.issuer ?? '',
+    warnDays: initial?.warnDays ?? null,
+  }));
+  const [photo, setPhoto] = useState<PhotoChange>(undefined);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+
+  useEffect(() => {
+    if (initial?.photoPath) photoUrl(initial.photoPath, initial.updatedAt).then(setPreview);
+  }, []);
+
+  const set = <K extends keyof CredentialInput>(k: K) => (v: CredentialInput[K]) => setF(prev => ({ ...prev, [k]: v }));
+
+  async function choose(source: 'camera' | 'library') {
+    setPicking(true);
+    try {
+      const picked = await pickPhoto(source);
+      if (picked) { setPhoto(picked); setPreview(picked.previewUri); }
+    } catch (e) {
+      toast((e as Error).message || 'That photo couldn’t be opened.');
+    }
+    setPicking(false);
+  }
+
+  async function save() {
+    const er = validateCredential(f);
+    setErrors(er);
+    if (Object.keys(er).length) return;
+    setBusy(true);
+    try {
+      const savedId = await saveCredential(f, initial?.id ?? null, photo);
+      toast(initial ? 'Credential saved.' : 'Credential added.');
+      if (initial) router.back();
+      else router.replace(`/credential/${savedId}`);
+    } catch (e) {
+      toast((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!initial) return;
+    setBusy(true);
+    try {
+      await deleteCredential(initial.id);
+      toast('Credential deleted.');
+      router.dismissTo('/');
+    } catch (e) {
+      toast((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: initial ? 'Edit credential' : 'Add a credential' }} />
+
+      <View style={{ borderWidth: 1.5, borderStyle: 'dashed', borderColor: p.rule, padding: 14, marginBottom: 16, alignItems: 'center', gap: 10 }}>
+        {preview ? (
+          <Image source={{ uri: preview }} accessibilityLabel={'Photo of ' + (f.name || 'this credential')} resizeMode="contain"
+            style={{ width: '100%', maxWidth: 420, aspectRatio: 1.5, borderWidth: 1, borderColor: p.rule }} />
+        ) : (
+          <Hint>Add a photo so you always have a copy on your phone.</Hint>
+        )}
+        <Row style={{ justifyContent: 'center' }}>
+          {Platform.OS !== 'web' ? <Button small variant="line" icon={CameraIcon} label="Take photo" disabled={picking} onPress={() => choose('camera')} /> : null}
+          <Button small variant="line" label={preview ? 'Replace from library' : Platform.OS === 'web' ? 'Add photo' : 'Choose from library'} disabled={picking} onPress={() => choose('library')} />
+          {preview ? <Button small variant="line" label="Remove photo" onPress={() => { setPhoto(null); setPreview(null); }} /> : null}
+        </Row>
+      </View>
+
+      <Field label="Name" error={errors.name}>
+        <Combo label="Name" value={f.name} onChange={set('name')} options={COMMON_CREDENTIALS} placeholder="e.g. Master 200 GRT" error={!!errors.name} />
+      </Field>
+      <Field label="Type">
+        <Select label="Type" value={f.type} onChange={v => set('type')(v as CredentialType)}
+          options={CREDENTIAL_TYPES.map(t => ({ value: t, label: t }))} />
+      </Field>
+      <Field label="Number" optional>
+        <Input accessibilityLabel="Number" value={f.number} onChangeText={set('number')} autoCorrect={false} autoCapitalize="characters" />
+      </Field>
+      <Field label="Issue date" optional error={errors.issueDate}>
+        <DateField label="Issue date" value={f.issueDate} onChange={set('issueDate')} error={!!errors.issueDate} />
+      </Field>
+      <Field label="Expiration date" error={errors.expirationDate} hint="Leave blank only if it doesn’t expire.">
+        <DateField label="Expiration date" value={f.expirationDate} onChange={set('expirationDate')} error={!!errors.expirationDate} />
+      </Field>
+      <Field label="Warn me" hint="When this shows as “expiring soon.” Some credentials, like the MMC, can be renewed up to 8 months early.">
+        <Select label="Warn me" value={f.warnDays ? String(f.warnDays) : ''} onChange={v => set('warnDays')(v ? Number(v) : null)} options={WARN_OPTIONS} />
+      </Field>
+      <Field label="Issued by" optional hint="The school or agency, so you know who to call at renewal time.">
+        <Input accessibilityLabel="Issued by" value={f.issuer} onChangeText={set('issuer')} placeholder="e.g. U.S. Coast Guard NMC" />
+      </Field>
+
+      <Row style={{ marginTop: 10, justifyContent: 'space-between' }}>
+        {initial ? <DeleteButton label="Delete" onConfirm={remove} disabled={busy} /> : <View />}
+        <Row>
+          <Button variant="line" label="Cancel" disabled={busy} onPress={() => router.back()} />
+          <Button label={initial ? 'Save changes' : 'Add credential'} busy={busy} disabled={picking} onPress={save} />
+        </Row>
+      </Row>
+    </Screen>
+  );
+}

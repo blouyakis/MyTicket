@@ -1,25 +1,51 @@
 {
   "expo": {
     "name": "MyTicket",
-    "slug": "MyTicket",
+    "slug": "myticket",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.myticket.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "MyTicket uses the camera so you can photograph your credentials.",
+        "NSPhotoLibraryUsageDescription": "MyTicket lets you choose photos of your credentials from your library."
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FBF5E3",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.myticket.app"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-sharing",
+      "expo-font",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "MyTicket lets you choose photos of your credentials from your library.",
+          "cameraPermission": "MyTicket uses the camera so you can photograph your credentials."
+        }
+      ]
+    ],
+    "scheme": "myticket",
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }
