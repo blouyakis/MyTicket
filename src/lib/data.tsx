@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CREDENTIAL_TYPES, type Credential, type CredentialInput, type CredentialType, type ParsedBackup, type Trip, type TripInput, credentialMatchKey, inclusiveDays, tripMatchKey } from './logic';
 import { clearPhotoCache, deletePhoto, photoPathFor, uploadPhoto, type PreparedPhoto } from './photos';
-import { openedFromRecoveryLink, supabase, supabaseConfigured } from './supabase';
+import { openedFromRecoveryLink, PHOTO_BUCKET, supabase, supabaseConfigured } from './supabase';
 
 /* =====================================================================
    Auth: email and password sign-in through Supabase
@@ -191,7 +191,11 @@ type DataState = {
   deleteTrip(id: string): Promise<void>;
   saveProfileName(name: string): Promise<void>;
   importBackup(backup: ParsedBackup): Promise<ImportResult>;
+  /** Deletes every credential, photo and trip of the signed-in user. Their name stays. */
+  clearAllData(): Promise<ClearResult>;
 };
+
+export type ClearResult = { photoFailed: boolean };
 
 export type ImportResult = { credentials: number; photos: number; photoFailed: number; trips: number; alreadyHere: number; failed: number };
 
@@ -313,6 +317,40 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setProfileName(name.trim());
   }, [userId]);
 
+  const clearAllData = useCallback<DataState['clearAllData']>(async () => {
+    if (!userId) throw new Error('Sign in again to clear your data.');
+    // Rows first, filtered to this user (row level security limits it to them as well), then the photo files.
+    const t = await supabase.from('trips').delete().eq('user_id', userId);
+    if (t.error) throw new Error('Nothing was cleared. Check your connection and try again.');
+    setTrips([]);
+    const c = await supabase.from('credentials').delete().eq('user_id', userId);
+    if (c.error) {
+      await refresh();
+      throw new Error('Your trips were cleared, but your credentials weren’t. Check your connection and try again.');
+    }
+    setCredentials([]);
+    // Every file in this user's own photo folder, including any left over from earlier.
+    let photoFailed = false;
+    try {
+      const paths = new Set(credentials.map(x => x.photoPath).filter((x): x is string => !!x));
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await supabase.storage.from(PHOTO_BUCKET).list(userId, { limit: 1000, offset });
+        if (error) { photoFailed = true; break; }
+        for (const f of data ?? []) if (f.id) paths.add(userId + '/' + f.name);
+        if (!data || data.length < 1000) break;
+      }
+      const list = [...paths].filter(x => x.startsWith(userId + '/'));
+      for (let i = 0; i < list.length; i += 100) {
+        const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(list.slice(i, i + 100));
+        if (error) photoFailed = true;
+      }
+    } catch {
+      photoFailed = true;
+    }
+    clearPhotoCache();
+    return { photoFailed };
+  }, [userId, credentials, refresh]);
+
   /** Adds a backup's records, skipping any already saved, so importing the same file twice is harmless. */
   const importBackup = useCallback<DataState['importBackup']>(async backup => {
     // Skipping what's already here needs the account's records. Without them, every record would be added again.
@@ -344,8 +382,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<DataState>(() => ({
     credentials, trips, profileName, loading, loaded, loadError, refresh,
-    saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName, importBackup,
-  }), [credentials, trips, profileName, loading, loaded, loadError, refresh, saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName, importBackup]);
+    saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName, importBackup, clearAllData,
+  }), [credentials, trips, profileName, loading, loaded, loadError, refresh, saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName, importBackup, clearAllData]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
