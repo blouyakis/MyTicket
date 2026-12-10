@@ -1,15 +1,21 @@
 import { Barlow_400Regular, Barlow_400Regular_Italic, Barlow_500Medium, Barlow_600SemiBold } from '@expo-google-fonts/barlow';
 import { IMFellEnglish_400Regular, IMFellEnglish_400Regular_Italic } from '@expo-google-fonts/im-fell-english';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ErrorScreen } from '../components/ErrorScreen';
 import { NewPassword } from '../components/NewPassword';
 import { Body, Panel, ToastProvider } from '../components/ui';
 import { AuthProvider, DataProvider, useAuth } from '../lib/data';
 import { supabaseConfigured } from '../lib/supabase';
 import { fonts, usePalette } from '../lib/theme';
+
+/** Any screen that fails to draw shows a Reload button instead of a blank white page. */
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <ErrorScreen {...props} />;
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
