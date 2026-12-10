@@ -13,7 +13,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs screenOptions={{
-      header: () => <ChartHeader />,
+      header: () => <ChartHeader account />,
       sceneStyle: { backgroundColor: p.paper },
       tabBarStyle: { backgroundColor: p.paper, borderTopColor: p.ink, borderTopWidth: 1.5, minHeight: 60 },
       tabBarActiveTintColor: p.ink,

@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
+import { LogOutButton } from '../../components/LogOutButton';
 import { CopyIcon, DownloadIcon } from '../../components/icons';
 import { Body, Button, Field, H3, Input, PageHead, Panel, Row, Screen, useToast } from '../../components/ui';
 import { useAuth, useData } from '../../lib/data';
@@ -11,7 +12,7 @@ import { fonts, usePalette } from '../../lib/theme';
 export default function SummaryScreen() {
   const p = usePalette();
   const toast = useToast();
-  const { session, signOut } = useAuth();
+  const { session } = useAuth();
   const { credentials, trips, profileName, saveProfileName, loading, refresh } = useData();
   const [name, setName] = useState(profileName);
   const [includePhotos, setIncludePhotos] = useState(true);
@@ -116,7 +117,7 @@ export default function SummaryScreen() {
       <Panel style={{ marginTop: 28 }}>
         <H3>Account</H3>
         <Body soft style={{ marginBottom: 12 }}>{'Signed in as ' + (session?.user.email ?? '')}</Body>
-        <Row><Button small variant="line" label="Sign out" onPress={signOut} /></Row>
+        <Row><LogOutButton /></Row>
       </Panel>
     </Screen>
   );

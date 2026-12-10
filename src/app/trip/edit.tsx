@@ -1,16 +1,25 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Combo, DateField, Select } from '../../components/pickers';
+import { LoadingOrMissing } from '../../components/Missing';
 import { Button, DeleteButton, Field, Input, Row, Screen, useToast } from '../../components/ui';
 import { useData } from '../../lib/data';
-import { COMMON_ROLES, inclusiveDays, parseDate, validateTrip, vesselTotals, type TripInput } from '../../lib/logic';
+import { COMMON_ROLES, inclusiveDays, parseDate, validateTrip, vesselTotals, type Trip, type TripInput } from '../../lib/logic';
+import { closeSheet } from '../../lib/nav';
 
 export default function EditTrip() {
-  const toast = useToast();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { trips, saveTrip, deleteTrip } = useData();
+  const { trips, loaded } = useData();
   const initial = id ? trips.find(t => t.id === id) : undefined;
+  // Wait for the records before showing the form, so a refresh on this page can't turn an edit into a new trip.
+  if (id && !initial) return <LoadingOrMissing loaded={loaded} title="Trip" what="trip" back="/sea-time" backLabel="Back to sea time" />;
+  return <TripForm initial={initial} />;
+}
+
+function TripForm({ initial }: { initial: Trip | undefined }) {
+  const toast = useToast();
+  const { trips, saveTrip, deleteTrip } = useData();
   const vessels = useMemo(() => vesselTotals(trips).map(v => v.name), [trips]);
 
   const [f, setF] = useState<TripInput>(() => ({
@@ -46,7 +55,7 @@ export default function EditTrip() {
     try {
       await saveTrip(data, initial?.id ?? null);
       toast(initial ? 'Trip saved.' : 'Trip logged.');
-      router.back();
+      closeSheet('/sea-time');
     } catch (e) {
       toast((e as Error).message);
       setBusy(false);
@@ -59,7 +68,7 @@ export default function EditTrip() {
     try {
       await deleteTrip(initial.id);
       toast('Trip deleted.');
-      router.back();
+      closeSheet('/sea-time');
     } catch (e) {
       toast((e as Error).message);
       setBusy(false);
@@ -97,7 +106,7 @@ export default function EditTrip() {
       <Row style={{ marginTop: 10, justifyContent: 'space-between' }}>
         {initial ? <DeleteButton label="Delete" onConfirm={remove} disabled={busy} /> : <View />}
         <Row>
-          <Button variant="line" label="Cancel" disabled={busy} onPress={() => router.back()} />
+          <Button variant="line" label="Cancel" disabled={busy} onPress={() => closeSheet('/sea-time')} />
           <Button label={initial ? 'Save changes' : 'Log trip'} busy={busy} onPress={save} />
         </Row>
       </Row>

@@ -57,6 +57,11 @@ export async function deletePhoto(path: string): Promise<void> {
 /* Photos live in a private bucket, so they're shown through short-lived signed links. */
 const urlCache = new Map<string, { url: string; expires: number }>();
 
+/** Forgets every photo link, so nothing from one account is reused after logging out. */
+export function clearPhotoCache() {
+  urlCache.clear();
+}
+
 export async function photoUrl(path: string, bust?: string): Promise<string | null> {
   const key = path + (bust ? '?' + bust : '');
   const hit = urlCache.get(key);
