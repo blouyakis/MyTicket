@@ -242,6 +242,19 @@ export function buildSummaryText(name: string, credentials: Credential[], trips:
   return out.join('\n');
 }
 
+/* ---------- Passwords ---------- */
+
+export const PASSWORD_MIN = 8;
+
+/** Checks the Change password form before anything is sent. Returns what to fix, or '' when it's ready. */
+export function checkPasswordChange(current: string, next: string, again: string): string {
+  if (!current) return 'Enter your current password.';
+  if (next.length < PASSWORD_MIN) return 'Use a new password of at least ' + PASSWORD_MIN + ' characters.';
+  if (next === current) return 'Pick a new password that’s different from your current one.';
+  if (next !== again) return 'The two new passwords don’t match. Type them again.';
+  return '';
+}
+
 /* ---------- Links ---------- */
 
 /** True for the address Supabase sends a "reset your password" link to: `#access_token=...&type=recovery`. */

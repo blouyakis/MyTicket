@@ -6,6 +6,7 @@ import {
   parseBackup, credentialMatchKey, tripMatchKey, cleanCredentialFill, cleanTripFill, buildBackup, isJpeg,
   type Credential, type Trip,
 } from './logic';
+import { checkPasswordChange } from './logic';
 
 const TODAY = '2026-10-17';
 const cred = (over: Partial<Credential>): Credential => ({
@@ -152,6 +153,14 @@ test('password reset links are recognised, other sign-in links are not', () => {
   assert.equal(isRecoveryLink('#access_token=abc&type=signup'), false);
   assert.equal(isRecoveryLink('#error=access_denied&error_code=otp_expired'), false);
   assert.equal(isRecoveryLink(''), false);
+});
+
+test('change password: needs the current password, 8 characters, a real change, and a match', () => {
+  assert.match(checkPasswordChange('', 'harbor-lights', 'harbor-lights'), /current password/);
+  assert.match(checkPasswordChange('oldpass99', 'short', 'short'), /at least 8/);
+  assert.match(checkPasswordChange('oldpass99', 'oldpass99', 'oldpass99'), /different/);
+  assert.match(checkPasswordChange('oldpass99', 'harbor-lights', 'harbor-light'), /don’t match/);
+  assert.equal(checkPasswordChange('oldpass99', 'harbor-lights', 'harbor-lights'), '');
 });
 
 /* ---------- AI helpers ---------- */
