@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
-import { LogOutButton } from '../../components/LogOutButton';
+import { AccountActions } from '../../components/AccountActions';
 import { CopyIcon, DownloadIcon } from '../../components/icons';
 import { Body, Button, Field, H3, Input, PageHead, Panel, Row, Screen, useToast } from '../../components/ui';
 import { useAuth, useData, type ImportResult } from '../../lib/data';
@@ -143,7 +143,7 @@ export default function SummaryScreen() {
       <Panel style={{ marginTop: 16 }}>
         <H3>Account</H3>
         <Body soft style={{ marginBottom: 12 }}>{'Signed in as ' + (session?.user.email ?? '')}</Body>
-        <Row><LogOutButton /></Row>
+        <AccountActions />
       </Panel>
     </Screen>
   );

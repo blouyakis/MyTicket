@@ -18,6 +18,8 @@ type AuthState = {
   recovering: boolean;
   setNewPassword(password: string): Promise<void>;
   skipNewPassword(): void;
+  /** For a signed-in user: checks the current password, then sets the new one. */
+  changePassword(current: string, next: string): Promise<void>;
   /** Logs out on this device: the saved session is removed first, so it works even with no connection. */
   signOut(): Promise<void>;
 };
@@ -77,6 +79,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     skipNewPassword() {
       setRecovering(false);
+    },
+    async changePassword(current, next) {
+      const email = session?.user.email;
+      if (!email) throw new Error('MyTicket couldn’t tell which account you’re in. Log out, sign in again, and retry.');
+      // Signing in again proves the current password (so a borrowed, unlocked phone can't change it),
+      // and gives a fresh session, which Supabase wants before a password change if Secure password change is on.
+      const check = await supabase.auth.signInWithPassword({ email, password: current });
+      if (check.error) {
+        const m = check.error.message.toLowerCase();
+        if (m.includes('invalid login')) throw new Error('That current password isn’t right. Try again, or log out and use Forgot password.');
+        throw new Error(authMessage(check.error.message));
+      }
+      const { error } = await supabase.auth.updateUser({ password: next });
+      if (error) throw new Error(authMessage(error.message));
     },
     async signOut() {
       // 'local' clears this device's session before it tells the server, so a dropped connection
