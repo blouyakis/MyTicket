@@ -24,11 +24,11 @@ export function Body({ children, soft, style }: { children: ReactNode; soft?: bo
   return <Text style={[{ fontFamily: fonts.body, fontSize: 16, lineHeight: 22, color: soft ? p.inkSoft : p.ink }, style]}>{children}</Text>;
 }
 
-export function Hint({ children, error }: { children: ReactNode; error?: boolean }) {
+export function Hint({ children, error, center }: { children: ReactNode; error?: boolean; center?: boolean }) {
   const p = usePalette();
   return (
     <Text accessibilityRole={error ? 'alert' : undefined}
-      style={{ fontFamily: error ? fonts.bodySemi : fonts.body, fontSize: 14, lineHeight: 19, color: error ? p.red : p.inkSoft, marginTop: 4 }}>
+      style={{ fontFamily: error ? fonts.bodySemi : fonts.body, fontSize: 14, lineHeight: 19, color: error ? p.red : p.inkSoft, marginTop: 4, textAlign: center ? 'center' : undefined }}>
       {children}
     </Text>
   );
