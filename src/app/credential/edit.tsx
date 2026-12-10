@@ -3,18 +3,30 @@ import { useEffect, useState } from 'react';
 import { Image, Platform, View } from 'react-native';
 import { CameraIcon } from '../../components/icons';
 import { Combo, DateField, Select } from '../../components/pickers';
+import { LoadingOrMissing } from '../../components/Missing';
 import { Button, DeleteButton, Field, Hint, Input, Row, Screen, useToast } from '../../components/ui';
-import { useData, type PhotoChange } from '../../lib/data';
+import { SavedWithoutPhotoError, useData, type CredentialWithVersion, type PhotoChange } from '../../lib/data';
 import { COMMON_CREDENTIALS, CREDENTIAL_TYPES, WARN_OPTIONS, validateCredential, type CredentialInput, type CredentialType } from '../../lib/logic';
+import { closeSheet } from '../../lib/nav';
 import { photoUrl, pickPhoto } from '../../lib/photos';
 import { usePalette } from '../../lib/theme';
 
 export default function EditCredential() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { credentials, loaded } = useData();
+  const initial = id ? credentials.find(c => c.id === id) : undefined;
+  // Opened to edit one (say, after a browser refresh) before the records arrive: wait, rather than showing
+  // an empty "Add" form that would save a second copy.
+  if (id && !initial) return <LoadingOrMissing loaded={loaded} title="Credential" what="credential" back="/" backLabel="Back to credentials" />;
+  return <CredentialForm initial={initial} />;
+}
+
+function CredentialForm({ initial }: { initial: CredentialWithVersion | undefined }) {
   const p = usePalette();
   const toast = useToast();
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const { credentials, saveCredential, deleteCredential } = useData();
-  const initial = id ? credentials.find(c => c.id === id) : undefined;
+  const { saveCredential, deleteCredential } = useData();
+  // Set if a new credential saved but its photo didn't, so Save again updates it instead of adding another.
+  const [createdId, setCreatedId] = useState<string | null>(null);
 
   const [f, setF] = useState<CredentialInput>(() => ({
     name: initial?.name ?? '',
@@ -54,12 +66,17 @@ export default function EditCredential() {
     if (Object.keys(er).length) return;
     setBusy(true);
     try {
-      const savedId = await saveCredential(f, initial?.id ?? null, photo);
+      const savedId = await saveCredential(f, initial?.id ?? createdId, photo);
       toast(initial ? 'Credential saved.' : 'Credential added.');
-      if (initial) router.back();
+      if (initial) closeSheet(`/credential/${savedId}`);
       else router.replace(`/credential/${savedId}`);
     } catch (e) {
-      toast((e as Error).message);
+      if (e instanceof SavedWithoutPhotoError) {
+        if (!initial) setCreatedId(e.savedId);
+        toast('The details saved, but the photo didn’t. ' + e.message);
+      } else {
+        toast((e as Error).message);
+      }
       setBusy(false);
     }
   }
@@ -121,7 +138,7 @@ export default function EditCredential() {
       <Row style={{ marginTop: 10, justifyContent: 'space-between' }}>
         {initial ? <DeleteButton label="Delete" onConfirm={remove} disabled={busy} /> : <View />}
         <Row>
-          <Button variant="line" label="Cancel" disabled={busy} onPress={() => router.back()} />
+          <Button variant="line" label="Cancel" disabled={busy} onPress={() => closeSheet(initial ? `/credential/${initial.id}` : '/')} />
           <Button label={initial ? 'Save changes' : 'Add credential'} busy={busy} disabled={picking} onPress={save} />
         </Row>
       </Row>

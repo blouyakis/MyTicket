@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   credStatus, inclusiveDays, parseDate, tripDays, tripYear, tripsForYear, tripYears, vesselTotals,
-  byExpiration, validateTrip, validateCredential, buildSummaryText, warnWindow,
+  byExpiration, validateTrip, validateCredential, buildSummaryText, warnWindow, isRecoveryLink,
   type Credential, type Trip,
 } from './logic';
 
@@ -98,4 +98,12 @@ test('summary text lists current, expired and totals', () => {
   assert.match(text, /- TWIC \(No\. T1\)/);
   assert.match(text, /Expired\n- Old/);
   assert.match(text, /Total: 3 days on 1 vessel/);
+});
+
+test('password reset links are recognised, other sign-in links are not', () => {
+  assert.equal(isRecoveryLink('#access_token=abc&expires_in=3600&refresh_token=def&token_type=bearer&type=recovery'), true);
+  assert.equal(isRecoveryLink('', '?type=recovery'), true);
+  assert.equal(isRecoveryLink('#access_token=abc&type=signup'), false);
+  assert.equal(isRecoveryLink('#error=access_denied&error_code=otp_expired'), false);
+  assert.equal(isRecoveryLink(''), false);
 });

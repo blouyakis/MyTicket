@@ -2,10 +2,12 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Text, View } from 'react-native';
 import { DownloadIcon } from '../../components/icons';
-import { Body, Button, Hint, Row, Screen } from '../../components/ui';
+import { LoadingOrMissing } from '../../components/Missing';
+import { Button, Hint, Row, Screen } from '../../components/ui';
 import { useData } from '../../lib/data';
 import { deliverFile } from '../../lib/files';
 import { credStatus, fmtDate, slug, warnLabel } from '../../lib/logic';
+import { closeSheet } from '../../lib/nav';
 import { photoBytes, photoUrl } from '../../lib/photos';
 import { fonts, statusColor, usePalette } from '../../lib/theme';
 import { useToast } from '../../components/ui';
@@ -14,7 +16,7 @@ export default function CredentialDetail() {
   const p = usePalette();
   const toast = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { credentials } = useData();
+  const { credentials, loaded } = useData();
   const cred = credentials.find(c => c.id === id);
   const [url, setUrl] = useState<string | null>(null);
   const [photoState, setPhotoState] = useState<'none' | 'loading' | 'ready' | 'error'>('none');
@@ -32,15 +34,7 @@ export default function CredentialDetail() {
     return () => { alive = false; };
   }, [cred?.photoPath, cred?.updatedAt]);
 
-  if (!cred) {
-    return (
-      <Screen>
-        <Stack.Screen options={{ title: 'Credential' }} />
-        <Body soft>This credential isn’t here any more. It may have been deleted.</Body>
-        <Button style={{ marginTop: 14 }} variant="line" label="Back to credentials" onPress={() => router.back()} />
-      </Screen>
-    );
-  }
+  if (!cred) return <LoadingOrMissing loaded={loaded} title="Credential" what="credential" back="/" backLabel="Back to credentials" />;
 
   const s = credStatus(cred);
   const facts: [string, string][] = ([
@@ -93,7 +87,7 @@ export default function CredentialDetail() {
       {photoState === 'none' ? <Hint>No photo yet. Choose Edit to add one.</Hint> : null}
 
       <Row style={{ marginTop: 20, justifyContent: 'flex-end' }}>
-        <Button variant="line" label="Close" onPress={() => router.back()} />
+        <Button variant="line" label="Close" onPress={() => closeSheet('/')} />
         <Button label="Edit" onPress={() => router.push({ pathname: '/credential/edit', params: { id: cred.id } })} />
       </Row>
     </Screen>

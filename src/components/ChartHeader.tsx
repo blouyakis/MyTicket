@@ -3,9 +3,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import { fonts, usePalette } from '../lib/theme';
 import { CompassRose } from './icons';
+import { LogOutButton } from './LogOutButton';
 
-/** The chart title block: depth contours, soundings, compass rose, and the latitude scale beneath. */
-export function ChartHeader() {
+/**
+ * The chart title block: depth contours, soundings, compass rose, and the latitude scale beneath.
+ * With `account`, a Log out button sits at the right, on every tab.
+ */
+export function ChartHeader({ account }: { account?: boolean } = {}) {
   const p = usePalette();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -28,10 +32,11 @@ export function ChartHeader() {
         </Svg>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: wide ? 20 : 14, paddingHorizontal: 16, paddingVertical: wide ? 20 : 14, width: '100%', maxWidth: 980, alignSelf: 'center' }}>
           <CompassRose color={p.magenta} fill={p.water} size={wide ? 84 : 60} />
-          <View style={{ flexShrink: 1 }}>
+          <View style={{ flexShrink: 1, flexGrow: 1 }}>
             <Text accessibilityRole="header" style={{ fontFamily: fonts.serif, fontSize: wide ? 44 : 34, lineHeight: wide ? 46 : 36, color: p.ink }}>MyTicket</Text>
             <Text style={{ fontFamily: fonts.serifItalic, fontSize: wide ? 17 : 15, color: p.inkSoft, marginTop: 2 }}>Credentials and sea time, in one place</Text>
           </View>
+          {account ? <View style={{ backgroundColor: p.paper, borderRadius: 4 }}><LogOutButton /></View> : null}
         </View>
       </View>
       <View style={{ height: 8, flexDirection: 'row', borderTopWidth: 1.5, borderBottomWidth: 1.5, borderColor: p.ink, overflow: 'hidden' }}>
