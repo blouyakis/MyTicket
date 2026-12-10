@@ -15,6 +15,7 @@ A mariner's credential and sea-time tracker: Expo Router app for iOS, Android an
 - Platform splits use file extensions: `authStorage.ts` (web) / `authStorage.native.ts`, `files.web.ts` / `files.ts`.
 - `metro.config.js` aliases `tslib` to its ES build; without it pdf-lib crashes the web bundle.
 - Database changes go in a new file under `supabase/migrations/`, with row level security on every table.
+- AI helpers: `supabase/functions/ai-helper/index.ts` (Deno, self-contained so it can be pasted into the dashboard) holds the Claude call and the per-user daily limit; the API key is a Supabase secret, never in the app. The app only fills forms (`src/lib/ai.ts`); Claude's answers are cleaned by `cleanCredentialFill` / `cleanTripFill` in `logic.ts`. `supabase/functions` is excluded from `tsc`; check it with `deno check`.
 - UI copy: plain, short, mariner-friendly. Errors say what happened and what to do.
 
 ## Commands

@@ -332,3 +332,100 @@ export function tripMatchKey(t: Pick<Trip, 'vessel' | 'startDate' | 'endDate' | 
   const dated = !!(t.startDate || t.endDate);
   return [vesselKey(t.vessel), t.startDate, t.endDate, dated ? '' : t.year ?? '', tripDays(t), t.notes.trim().toLowerCase()].join('|');
 }
+
+/* ---------- AI helpers: checking what Claude filled in ---------- */
+/* Claude's answer is treated like anything else typed into a form: only clean values are kept, and the
+   mariner still checks every filled field and presses Save. Nothing here saves anything. */
+
+export type CredentialFill = {
+  /** Only the fields Claude could read, cleaned. */
+  fields: Partial<Pick<CredentialInput, 'name' | 'type' | 'number' | 'issueDate' | 'expirationDate' | 'issuer'>>;
+  /** Something for the mariner to check, in plain words, or ''. */
+  note: string;
+};
+
+export type TripFill = {
+  fields: Partial<Pick<TripInput, 'vessel' | 'role' | 'startDate' | 'endDate' | 'days' | 'year' | 'notes'>>;
+  /** Mismatches and assumptions to show above the form. */
+  warnings: string[];
+};
+
+const cleanText = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const cleanDate = (v: unknown): string => (typeof v === 'string' && parseDate(v) ? v : '');
+
+/** Keeps only the readable, well-formed values from Claude's reading of a credential photo. */
+export function cleanCredentialFill(raw: unknown): CredentialFill {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const fields: CredentialFill['fields'] = {};
+  const name = cleanText(r.name, 200);
+  const number = cleanText(r.number, 100);
+  const issuer = cleanText(r.issuer, 200);
+  const issueDate = cleanDate(r.issueDate);
+  const expirationDate = cleanDate(r.expirationDate);
+  if (name) fields.name = name;
+  if ((CREDENTIAL_TYPES as readonly string[]).includes(String(r.type))) fields.type = r.type as CredentialType;
+  if (number) fields.number = number;
+  if (issueDate) fields.issueDate = issueDate;
+  if (expirationDate) fields.expirationDate = expirationDate;
+  if (issuer) fields.issuer = issuer;
+  let note = cleanText(r.note, 300);
+  if (r.readable === false || !Object.keys(fields).length) {
+    return { fields: {}, note: note || 'Claude couldn’t read this photo. Try a clearer one, or fill it in by hand.' };
+  }
+  if (issueDate && expirationDate && expirationDate < issueDate) {
+    note = (note ? note + ' ' : '') + 'The dates look swapped or misread. Check them against the credential.';
+  }
+  return { fields, note };
+}
+
+/**
+ * Keeps only the clean values from Claude's reading of a trip description, matches the vessel to one already
+ * logged, and explains any mismatch. When both dates are there they decide the day count (as in tripDays),
+ * so a different number of days the mariner typed is pointed out rather than saved.
+ */
+export function cleanTripFill(raw: unknown, knownVessels: string[], today: string = todayStr()): TripFill {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const warnings: string[] = [];
+  const fields: TripFill['fields'] = {};
+
+  let vessel = cleanText(r.vessel, 200).replace(/^the\s+/i, '');
+  const match = knownVessels.find(v => vesselKey(v) === vesselKey(vessel) || vesselKey(v).replace(/^the /, '') === vesselKey(vessel));
+  if (match) vessel = match.trim();
+  if (vessel) fields.vessel = vessel;
+  const role = cleanText(r.role, 100);
+  if (role) fields.role = role;
+  const notes = cleanText(r.notes, 1000);
+  if (notes) fields.notes = notes;
+
+  let start = cleanDate(r.startDate);
+  let end = cleanDate(r.endDate);
+  if (start && end && end < start) {
+    warnings.push('The end date was before the start date, so the dates were left out. Enter them by hand.');
+    start = end = '';
+  }
+  if (start) fields.startDate = start;
+  if (end) fields.endDate = end;
+
+  const stated = Number.isInteger(r.days) && (r.days as number) > 0 && (r.days as number) <= 366 ? (r.days as number) : 0;
+  const range = inclusiveDays(start, end);
+  if (range) {
+    fields.days = range;
+    if (stated && stated !== range) {
+      warnings.push(`You said ${plural(stated, 'day')}, but ${fmtDate(start)} to ${fmtDate(end)} is ${plural(range, 'day')}, counting the first and last day. MyTicket goes by the dates, so check them.`);
+    }
+  } else if (stated) {
+    fields.days = stated;
+  }
+
+  if (!start && !end && Number.isInteger(r.year) && (r.year as number) >= 1950 && (r.year as number) <= 2100) fields.year = r.year as number;
+  if (r.yearAssumed === true && (start || end)) {
+    warnings.push(`You didn’t give the year, so ${(end || start).slice(0, 4)} was used. Change the dates if that’s wrong.`);
+  }
+  if ((end || start) > today) warnings.push('The trip ends after today. Check the dates.');
+  if (!fields.days && !range) warnings.push('Enter the number of days aboard.');
+
+  if (r.understood === false || (!fields.vessel && !fields.days && !start && !end)) {
+    return { fields: {}, warnings: ['That doesn’t read like a trip. Try something like “6 days on the Ocean Star as deckhand, Oct 5 to Oct 10”.'] };
+  }
+  return { fields, warnings };
+}
