@@ -242,6 +242,13 @@ export function buildSummaryText(name: string, credentials: Credential[], trips:
   return out.join('\n');
 }
 
+/* ---------- Links ---------- */
+
+/** True for the address Supabase sends a "reset your password" link to: `#access_token=...&type=recovery`. */
+export function isRecoveryLink(hash: string, search = ''): boolean {
+  return [hash, search].some(part => new URLSearchParams(part.replace(/^[#?]/, '')).get('type') === 'recovery');
+}
+
 export function slug(s: string): string {
   return (s || 'file').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'file';
 }

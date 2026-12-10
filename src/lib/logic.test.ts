@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   credStatus, inclusiveDays, parseDate, tripDays, tripYear, tripsForYear, tripYears, vesselTotals,
-  byExpiration, validateTrip, validateCredential, buildSummaryText, warnWindow,
+  byExpiration, validateTrip, validateCredential, buildSummaryText, warnWindow, isRecoveryLink,
   parseBackup, credentialMatchKey, tripMatchKey,
   type Credential, type Trip,
 } from './logic';
@@ -144,4 +144,12 @@ test('match keys find the same record again', () => {
   const saved = trip({ vessel: 'ocean star', days: 10, startDate: '2026-10-05', endDate: '2026-10-14', year: null, notes: 'Wind' });
   assert.equal(tripMatchKey(imported), tripMatchKey(saved));
   assert.notEqual(tripMatchKey(saved), tripMatchKey({ ...saved, notes: 'Other trip' }));
+});
+
+test('password reset links are recognised, other sign-in links are not', () => {
+  assert.equal(isRecoveryLink('#access_token=abc&expires_in=3600&refresh_token=def&token_type=bearer&type=recovery'), true);
+  assert.equal(isRecoveryLink('', '?type=recovery'), true);
+  assert.equal(isRecoveryLink('#access_token=abc&type=signup'), false);
+  assert.equal(isRecoveryLink('#error=access_denied&error_code=otp_expired'), false);
+  assert.equal(isRecoveryLink(''), false);
 });

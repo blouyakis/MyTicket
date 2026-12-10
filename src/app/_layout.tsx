@@ -5,6 +5,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { NewPassword } from '../components/NewPassword';
 import { Body, Panel, ToastProvider } from '../components/ui';
 import { AuthProvider, DataProvider, useAuth } from '../lib/data';
 import { supabaseConfigured } from '../lib/supabase';
@@ -34,11 +35,12 @@ export default function RootLayout() {
 }
 
 function Routes() {
-  const { session, ready } = useAuth();
+  const { session, ready, recovering } = useAuth();
   const p = usePalette();
   if (!ready) {
     return <View style={{ flex: 1, backgroundColor: p.paper, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={p.magenta} /></View>;
   }
+  if (recovering) return <NewPassword />;
   const sheet = {
     presentation: 'modal' as const,
     headerShown: true,

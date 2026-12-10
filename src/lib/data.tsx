@@ -1,8 +1,8 @@
 import type { Session } from '@supabase/supabase-js';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CREDENTIAL_TYPES, type Credential, type CredentialInput, type CredentialType, type ParsedBackup, type Trip, type TripInput, credentialMatchKey, inclusiveDays, tripMatchKey } from './logic';
-import { deletePhoto, photoPathFor, uploadPhoto, type PreparedPhoto } from './photos';
-import { supabase, supabaseConfigured } from './supabase';
+import { clearPhotoCache, deletePhoto, photoPathFor, uploadPhoto, type PreparedPhoto } from './photos';
+import { openedFromRecoveryLink, supabase, supabaseConfigured } from './supabase';
 
 /* =====================================================================
    Auth: email and password sign-in through Supabase
@@ -14,6 +14,11 @@ type AuthState = {
   signIn(email: string, password: string): Promise<void>;
   signUp(email: string, password: string): Promise<'signed-in' | 'check-email'>;
   resetPassword(email: string): Promise<void>;
+  /** True after they open a password reset link: the app asks for a new password before anything else. */
+  recovering: boolean;
+  setNewPassword(password: string): Promise<void>;
+  skipNewPassword(): void;
+  /** Logs out on this device: the saved session is removed first, so it works even with no connection. */
   signOut(): Promise<void>;
 };
 
@@ -32,11 +37,19 @@ function authMessage(message: string): string {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(!supabaseConfigured);
+  const [recovering, setRecovering] = useState(supabaseConfigured && openedFromRecoveryLink);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    supabase.auth.getSession()
+      .then(({ data }) => setSession(data.session))
+      .catch(() => setSession(null))
+      .finally(() => setReady(true));
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+      if (event === 'SIGNED_OUT') { setRecovering(false); clearPhotoCache(); }
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -56,10 +69,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
       if (error) throw new Error(authMessage(error.message));
     },
-    async signOut() {
-      await supabase.auth.signOut();
+    recovering: recovering && !!session,
+    async setNewPassword(password) {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw new Error(authMessage(error.message));
+      setRecovering(false);
     },
-  }), [session, ready]);
+    skipNewPassword() {
+      setRecovering(false);
+    },
+    async signOut() {
+      // 'local' clears this device's session before it tells the server, so a dropped connection
+      // can't leave someone stuck signed in. (The default, 'global', keeps the session if the request fails.)
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      setSession(null);
+      setRecovering(false);
+      clearPhotoCache();
+    },
+  }), [session, ready, recovering]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -141,6 +168,11 @@ function dbError(error: { message: string } | null, fallback: string): Error {
   return new Error(fallback);
 }
 
+/** The credential's details saved, but its photo change didn't. `savedId` is the credential to retry on. */
+export class SavedWithoutPhotoError extends Error {
+  constructor(message: string, readonly savedId: string) { super(message); }
+}
+
 /** Photo change on save: undefined = unchanged, null = remove, a photo = new or replacement. */
 export type PhotoChange = PreparedPhoto | null | undefined;
 
@@ -149,6 +181,8 @@ type DataState = {
   trips: Trip[];
   profileName: string;
   loading: boolean;
+  /** True once the signed-in user's records have been fetched (or failed to), so screens can tell "not loaded yet" from "not there". */
+  loaded: boolean;
   loadError: string;
   refresh(): Promise<void>;
   saveCredential(input: CredentialInput, id: string | null, photo: PhotoChange): Promise<string>;
@@ -170,30 +204,45 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [profileName, setProfileName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
+  // The user the screens are showing. A load that finishes after they log out (or switch accounts) is thrown away.
+  const currentUser = useRef(userId);
+  currentUser.current = userId;
 
   const refresh = useCallback(async () => {
     if (!userId) return;
     setLoading(true);
     setLoadError('');
-    const [c, t, p] = await Promise.all([
-      supabase.from('credentials').select('*'),
-      supabase.from('trips').select('*'),
-      supabase.from('profiles').select('name').eq('id', userId).maybeSingle(),
-    ]);
-    if (c.error || t.error || p.error) {
+    let failed = false;
+    let rows: [CredentialRow[], TripRow[], string] | null = null;
+    try {
+      const [c, t, p] = await Promise.all([
+        supabase.from('credentials').select('*'),
+        supabase.from('trips').select('*'),
+        supabase.from('profiles').select('name').eq('id', userId).maybeSingle(),
+      ]);
+      if (c.error || t.error || p.error) failed = true;
+      else rows = [c.data as CredentialRow[], t.data as TripRow[], p.data?.name ?? ''];
+    } catch {
+      failed = true;
+    }
+    if (currentUser.current !== userId) return;
+    if (failed || !rows) {
       setLoadError('Your records couldn’t be loaded. Check your connection and try again.');
     } else {
-      setCredentials((c.data as CredentialRow[]).map(toCredential));
-      setTrips((t.data as TripRow[]).map(toTrip));
-      setProfileName(p.data?.name ?? '');
+      setCredentials(rows[0].map(toCredential));
+      setTrips(rows[1].map(toTrip));
+      setProfileName(rows[2]);
     }
     setLoading(false);
+    setLoaded(true);
   }, [userId]);
 
   useEffect(() => {
+    // Clear the last account's records first, so nothing of theirs shows while the next account loads.
+    setCredentials([]); setTrips([]); setProfileName(''); setLoadError(''); setLoaded(false); setLoading(false);
     if (userId) refresh();
-    else { setCredentials([]); setTrips([]); setProfileName(''); }
   }, [userId, refresh]);
 
   const saveCredential = useCallback<DataState['saveCredential']>(async (input, id, photo) => {
@@ -204,23 +253,33 @@ export function DataProvider({ children }: { children: ReactNode }) {
       : await supabase.from('credentials').insert(row).select('*').single();
     if (res.error || !res.data) throw dbError(res.error, 'The credential didn’t save. Try again.');
     let saved = res.data as CredentialRow;
+    const keep = (row: CredentialRow) => {
+      const next = toCredential(row);
+      setCredentials(list => list.filter(c => c.id !== next.id).concat(next));
+      return next.id;
+    };
+    // Show the saved details right away. If the photo step then fails, the credential still exists, and the
+    // error carries its id so a second tap of Save updates it instead of adding a duplicate.
+    keep(saved);
 
-    if (photo) {
-      const path = photoPathFor(userId, saved.id);
-      await uploadPhoto(path, photo);
-      const up = await supabase.from('credentials').update({ photo_path: path }).eq('id', saved.id).select('*').single();
-      if (up.error || !up.data) throw dbError(up.error, 'The photo uploaded but couldn’t be attached. Try again.');
-      saved = up.data as CredentialRow;
-    } else if (photo === null && saved.photo_path) {
-      await deletePhoto(saved.photo_path);
-      const up = await supabase.from('credentials').update({ photo_path: null }).eq('id', saved.id).select('*').single();
-      if (up.error || !up.data) throw dbError(up.error, 'The photo couldn’t be removed. Try again.');
-      saved = up.data as CredentialRow;
+    try {
+      if (photo) {
+        const path = photoPathFor(userId, saved.id);
+        await uploadPhoto(path, photo);
+        const up = await supabase.from('credentials').update({ photo_path: path }).eq('id', saved.id).select('*').single();
+        if (up.error || !up.data) throw dbError(up.error, 'The photo uploaded but couldn’t be attached. Try again.');
+        saved = up.data as CredentialRow;
+      } else if (photo === null && saved.photo_path) {
+        await deletePhoto(saved.photo_path);
+        const up = await supabase.from('credentials').update({ photo_path: null }).eq('id', saved.id).select('*').single();
+        if (up.error || !up.data) throw dbError(up.error, 'The photo couldn’t be removed. Try again.');
+        saved = up.data as CredentialRow;
+      }
+    } catch (e) {
+      throw new SavedWithoutPhotoError((e as Error).message, saved.id);
     }
 
-    const next = toCredential(saved);
-    setCredentials(list => list.filter(c => c.id !== next.id).concat(next));
-    return next.id;
+    return keep(saved);
   }, [userId]);
 
   const deleteCredential = useCallback<DataState['deleteCredential']>(async id => {
@@ -256,6 +315,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   /** Adds a backup's records, skipping any already saved, so importing the same file twice is harmless. */
   const importBackup = useCallback<DataState['importBackup']>(async backup => {
+    // Skipping what's already here needs the account's records. Without them, every record would be added again.
+    if (!loaded || loadError) throw new Error('Your records haven’t finished loading, so nothing was imported. Wait a moment and try again.');
     const result: ImportResult = { credentials: 0, photos: 0, photoFailed: 0, trips: 0, alreadyHere: 0, failed: 0 };
     const haveCreds = new Set(credentials.map(credentialMatchKey));
     const haveTrips = new Set(trips.map(tripMatchKey));
@@ -279,12 +340,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
     if (backup.profileName && !profileName) await saveProfileName(backup.profileName).catch(() => undefined);
     return result;
-  }, [credentials, trips, profileName, saveCredential, saveTrip, saveProfileName]);
+  }, [loaded, loadError, credentials, trips, profileName, saveCredential, saveTrip, saveProfileName]);
 
   const value = useMemo<DataState>(() => ({
-    credentials, trips, profileName, loading, loadError, refresh,
+    credentials, trips, profileName, loading, loaded, loadError, refresh,
     saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName, importBackup,
-  }), [credentials, trips, profileName, loading, loadError, refresh, saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName, importBackup]);
+  }), [credentials, trips, profileName, loading, loaded, loadError, refresh, saveCredential, deleteCredential, saveTrip, deleteTrip, saveProfileName, importBackup]);
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
