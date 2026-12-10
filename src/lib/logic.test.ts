@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   credStatus, inclusiveDays, parseDate, tripDays, tripYear, tripsForYear, tripYears, vesselTotals,
   byExpiration, validateTrip, validateCredential, buildSummaryText, warnWindow, isRecoveryLink,
+  parseBackup, credentialMatchKey, tripMatchKey, cleanCredentialFill, cleanTripFill,
   type Credential, type Trip,
 } from './logic';
 
@@ -100,10 +101,116 @@ test('summary text lists current, expired and totals', () => {
   assert.match(text, /Total: 3 days on 1 vessel/);
 });
 
+test('parseBackup reads an artifact backup', () => {
+  const b = parseBackup(JSON.stringify({
+    app: 'MyTicket', version: 1, profile: { name: ' Pat Doe ' },
+    credentials: [
+      { id: 'a', name: 'Medical certificate', type: 'Medical', number: '123', issueDate: '2026-02-12', expirationDate: '2031-02-12', issuer: 'USCG' },
+      { id: 'b', name: 'STCW Basic Training', type: 'Certificate', issueDate: '', expirationDate: '' },
+      { id: 'c', name: '', type: 'License' },
+      { id: 'd', name: 'Odd type', type: 'Badge', warnDays: '180' },
+    ],
+    trips: [
+      { vessel: 'Ocean Star', days: 99, startDate: '2026-10-05', endDate: '2026-10-14', role: 'Observer', notes: 'Wind' },
+      { vessel: 'Atlantic Prince', days: 2, startDate: '', endDate: '', year: '2025', role: 'Deckhand', notes: '' },
+      { vessel: 'Bad dates', days: 3, startDate: '2026-10-14', endDate: '2026-10-05' },
+    ],
+    photos: { a: 'data:image/jpeg;base64,AAAA', b: 'data:image/png;base64,BBBB' },
+  }));
+  assert.equal(b.profileName, 'Pat Doe');
+  assert.equal(b.credentials.length, 3);
+  assert.equal(b.credentials[0].photoBase64, 'AAAA');
+  assert.equal(b.credentials[1].photoBase64, null);
+  assert.equal(b.photosSkipped, 1);
+  assert.equal(b.credentials[2].input.type, 'Other');
+  assert.equal(b.credentials[2].input.warnDays, 180);
+  assert.equal(b.trips.length, 2);
+  assert.equal(b.trips[1].year, 2025);
+  assert.equal(b.skipped.length, 2);
+});
+
+test('parseBackup refuses files that are not MyTicket backups', () => {
+  assert.throws(() => parseBackup('not json'), /isn’t a MyTicket backup/);
+  assert.throws(() => parseBackup(JSON.stringify({ app: 'Other', trips: [] })), /isn’t a MyTicket backup/);
+});
+
+test('match keys find the same record again', () => {
+  assert.equal(
+    credentialMatchKey(cred({ name: 'TWIC ', type: 'ID card', number: 'A1', expirationDate: '2030-01-01' })),
+    credentialMatchKey(cred({ name: 'twic', type: 'ID card', number: 'a1', expirationDate: '2030-01-01' })),
+  );
+  // a saved dated trip stores the day count from its dates and no year
+  const imported = trip({ vessel: 'Ocean  Star', days: 99, startDate: '2026-10-05', endDate: '2026-10-14', year: 2026, notes: 'Wind' });
+  const saved = trip({ vessel: 'ocean star', days: 10, startDate: '2026-10-05', endDate: '2026-10-14', year: null, notes: 'Wind' });
+  assert.equal(tripMatchKey(imported), tripMatchKey(saved));
+  assert.notEqual(tripMatchKey(saved), tripMatchKey({ ...saved, notes: 'Other trip' }));
+});
+
 test('password reset links are recognised, other sign-in links are not', () => {
   assert.equal(isRecoveryLink('#access_token=abc&expires_in=3600&refresh_token=def&token_type=bearer&type=recovery'), true);
   assert.equal(isRecoveryLink('', '?type=recovery'), true);
   assert.equal(isRecoveryLink('#access_token=abc&type=signup'), false);
   assert.equal(isRecoveryLink('#error=access_denied&error_code=otp_expired'), false);
   assert.equal(isRecoveryLink(''), false);
+});
+
+/* ---------- AI helpers ---------- */
+
+test('credential fill keeps clean values and drops bad dates and unknown types', () => {
+  const r = cleanCredentialFill({
+    readable: true, name: '  Merchant  Mariner Credential ', type: 'License', number: '0012345',
+    issueDate: '2024-03-15', expirationDate: '2029-02-30', issuer: 'U.S. Coast Guard NMC', note: '',
+  });
+  assert.deepEqual(r.fields, { name: 'Merchant Mariner Credential', type: 'License', number: '0012345', issueDate: '2024-03-15', issuer: 'U.S. Coast Guard NMC' });
+  assert.equal(r.note, '');
+  assert.equal(cleanCredentialFill({ name: 'X', type: 'Passport' }).fields.type, undefined);
+});
+
+test('credential fill: unreadable photo fills nothing and says why', () => {
+  const r = cleanCredentialFill({ readable: false, name: 'Something', note: '' });
+  assert.deepEqual(r.fields, {});
+  assert.match(r.note, /couldn’t read/);
+  assert.deepEqual(cleanCredentialFill(null).fields, {});
+});
+
+test('credential fill flags an expiration before the issue date', () => {
+  const r = cleanCredentialFill({ readable: true, name: 'TWIC', issueDate: '2026-05-01', expirationDate: '2021-05-01', note: '' });
+  assert.match(r.note, /dates look swapped/);
+});
+
+test('trip fill: dates decide the days, and a different stated count is pointed out', () => {
+  const r = cleanTripFill({ understood: true, vessel: 'the lady  grace', role: 'Deckhand', startDate: '2026-10-01', endDate: '2026-10-05', days: 4, year: 0, yearAssumed: false, notes: '' }, ['Lady Grace', 'Ocean Star'], TODAY);
+  assert.deepEqual(r.fields, { vessel: 'Lady Grace', role: 'Deckhand', startDate: '2026-10-01', endDate: '2026-10-05', days: 5 });
+  assert.equal(r.warnings.length, 1);
+  assert.match(r.warnings[0], /You said 4 days, but .* is 5 days/);
+});
+
+test('trip fill: matching days and dates need no warning; new vessels keep their name', () => {
+  const r = cleanTripFill({ understood: true, vessel: 'Ocean Star', role: '', startDate: '2026-10-05', endDate: '2026-10-10', days: 6, year: 0, yearAssumed: false, notes: 'Hours 12 a day' }, [], TODAY);
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.fields.days, 6);
+  assert.equal(r.fields.notes, 'Hours 12 a day');
+});
+
+test('trip fill: days without dates, a year only, and an assumed year', () => {
+  const a = cleanTripFill({ understood: true, vessel: 'Sea Hawk', days: 12, year: 2025, startDate: '', endDate: '', yearAssumed: false }, [], TODAY);
+  assert.deepEqual(a.fields, { vessel: 'Sea Hawk', days: 12, year: 2025 });
+  const b = cleanTripFill({ understood: true, vessel: 'Sea Hawk', days: 0, year: 0, startDate: '2026-10-01', endDate: '2026-10-03', yearAssumed: true }, [], TODAY);
+  assert.equal(b.fields.year, undefined);
+  assert.match(b.warnings.join(' '), /didn’t give the year, so 2026/);
+});
+
+test('trip fill: reversed dates are dropped, future trips and missing days are flagged', () => {
+  const a = cleanTripFill({ understood: true, vessel: 'Sea Hawk', startDate: '2026-10-10', endDate: '2026-10-05', days: 0 }, [], TODAY);
+  assert.equal(a.fields.startDate, undefined);
+  assert.match(a.warnings.join(' '), /end date was before/);
+  assert.match(a.warnings.join(' '), /number of days/);
+  const b = cleanTripFill({ understood: true, vessel: 'Sea Hawk', startDate: '2026-11-01', endDate: '2026-11-03', days: 3 }, [], TODAY);
+  assert.match(b.warnings.join(' '), /after today/);
+});
+
+test('trip fill: text that isn’t a trip fills nothing', () => {
+  const r = cleanTripFill({ understood: false, vessel: '', days: 0 }, ['Ocean Star'], TODAY);
+  assert.deepEqual(r.fields, {});
+  assert.match(r.warnings[0], /doesn’t read like a trip/);
 });

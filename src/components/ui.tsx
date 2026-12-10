@@ -85,19 +85,25 @@ export function Row({ children, style }: { children: ReactNode; style?: StylePro
 
 /* ---------- Forms ---------- */
 
-type FieldProps = { label: string; optional?: boolean; hint?: string; error?: string; children: ReactNode; nativeID?: string };
+type FieldProps = { label: string; optional?: boolean; hint?: string; error?: string; children: ReactNode; nativeID?: string; filled?: boolean };
 
-export function Field({ label, optional, hint, error, children, nativeID }: FieldProps) {
+/** `filled` marks a value the AI helper put in, with a magenta bar and a reminder to check it. */
+export function Field({ label, optional, hint, error, children, nativeID, filled }: FieldProps) {
   const p = usePalette();
   return (
-    <View style={{ marginBottom: 14 }}>
+    <View style={[{ marginBottom: 14 }, filled && { borderLeftWidth: 3, borderColor: p.magenta, paddingLeft: 10 }]}>
       <Text nativeID={nativeID} style={{ fontFamily: fonts.bodySemi, fontSize: 15, color: p.ink, marginBottom: 4 }}>
         {label}{optional ? <Text style={{ fontFamily: fonts.body, color: p.inkSoft }}> (optional)</Text> : null}
       </Text>
       {children}
-      {error ? <Hint error>{error}</Hint> : hint ? <Hint>{hint}</Hint> : null}
+      {error ? <Hint error>{error}</Hint> : filled ? <FilledHint /> : hint ? <Hint>{hint}</Hint> : null}
     </View>
   );
+}
+
+function FilledHint() {
+  const p = usePalette();
+  return <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, lineHeight: 19, color: p.magenta, marginTop: 4 }}>Filled in by Claude. Check it.</Text>;
 }
 
 export function inputStyle(p: Palette, opts: { error?: boolean; locked?: boolean; focused?: boolean } = {}): TextStyle {

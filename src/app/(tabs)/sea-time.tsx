@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { DownloadIcon, PlusIcon } from '../../components/icons';
 import { Select } from '../../components/pickers';
+import { TripHelper } from '../../components/TripHelper';
 import { Body, Button, Empty, H3, Hint, PageHead, Panel, Row, Screen, useToast } from '../../components/ui';
 import { useData } from '../../lib/data';
 import { plural, tripDateText, tripDays, tripSortKey, tripsForYear, tripYear, tripYears, vesselKey, vesselTotals } from '../../lib/logic';
@@ -22,6 +23,7 @@ export default function SeaTimeScreen() {
   const years = useMemo(() => tripYears(trips), [trips]);
   const inYear = tripsForYear(trips, year);
   const totals = vesselTotals(inYear);
+  const allVessels = useMemo(() => vesselTotals(trips).map(v => v.name), [trips]);
   const total = totals.reduce((s, v) => s + v.days, 0);
   const max = totals.length ? totals[0].days : 1;
   const listed = inYear.filter(t => !vessel || vesselKey(t.vessel) === vessel).sort((a, b) => tripSortKey(b).localeCompare(tripSortKey(a)));
@@ -132,12 +134,15 @@ export default function SeaTimeScreen() {
       <PageHead title="Sea time" subtitle="Log each trip when it ends. Totals add up by vessel, ready for sign-off."
         action={<Button label="Log a trip" icon={PlusIcon} onPress={add} />} />
       {trips.length === 0 && !loading ? (
+        <>
+        <TripHelper vessels={allVessels} />
         <Empty text="No trips logged yet. Log each trip when it ends and MyTicket adds up your days on each vessel, so you know what each owner needs to sign off.">
           <Button label="Log your first trip" icon={PlusIcon} onPress={add} />
         </Empty>
+        </>
       ) : (
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 22, alignItems: 'flex-start' }}>
-          <View style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%' }}>{totalsPanel}</View>
+          <View style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%' }}><TripHelper vessels={allVessels} />{totalsPanel}</View>
           <View style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%' }}>{tripList}</View>
         </View>
       )}

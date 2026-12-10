@@ -14,8 +14,12 @@ MyTicket keeps a mariner's licenses, certificates and medical card in one list o
 | **Sign-off sheet** | A PDF for one vessel's owner: every trip aboard, the total, and lines for name, signature and date. |
 | **Summary** | One page of current credentials and sea time to show a captain, copy into a message, or download as a PDF (with credential photos if you want them). |
 | **Accounts** | Email and password sign-in. Your records follow you to any device. |
+| **Import a backup** | On the Summary tab, bring in the `.json` backup saved from the MyTicket artifact: credentials, their photos, trips and your name. Records already in your account are skipped, so importing the same file twice is safe. |
 
-The AI features from the artifact (reading a credential photo, logging a trip from plain words, renewal steps) aren't in this version yet.
+| **Fill in from photo** | On the credential form, Claude reads the photo and fills in the name, type, number, dates and issuer. It's told never to guess a date or number. Filled fields are marked until you change them, and nothing saves until you press Save. Needs the AI helper set up (below). |
+| **Just back from a trip?** | At the top of Sea time, describe a trip in your own words ("6 days on the Ocean Star as deckhand, Oct 5 to Oct 10") and Claude fills in the Log a trip form, using the vessel names you've already logged. If the days you typed don't match the dates, it says so; the dates decide. Needs the AI helper set up (below). |
+
+Renewal steps, the artifact's third AI feature, isn't in this version yet.
 
 ## Stack
 
@@ -38,7 +42,9 @@ npm install
 ### 2. Create the Supabase project
 
 1. In the [Supabase dashboard](https://supabase.com/dashboard), create a new project.
-2. Open **SQL Editor**, paste the contents of [`supabase/migrations/20261209000000_myticket.sql`](supabase/migrations/20261209000000_myticket.sql), and run it. This creates the tables, the security rules that keep each mariner's data private, and the photo bucket. It's safe to run again.
+2. Open **SQL Editor** and run each file in [`supabase/migrations/`](supabase/migrations/) in order (paste its contents, then **Run**). Both are safe to run again.
+   - [`20261209000000_myticket.sql`](supabase/migrations/20261209000000_myticket.sql) creates the tables, the security rules that keep each mariner's data private, and the photo bucket.
+   - [`20261209010000_grants.sql`](supabase/migrations/20261209010000_grants.sql) lets signed-in users reach those tables. Newer Supabase projects don't grant this automatically; without it, every load and save fails with "permission denied".
 3. Under **Authentication > Sign In / Providers > Email**, decide on email confirmation. With it on (the default), new accounts must click a link in their email before signing in. For quick testing you can turn it off.
 
 ### 3. Connect the app
@@ -68,6 +74,23 @@ npx expo start
 
 If you change `.env.local`, restart with `npx expo start --clear`.
 
+### 5. Set up the AI helper (optional)
+
+Fill in from photo and Just back from a trip? call Claude through a Supabase Edge Function, [`supabase/functions/ai-helper`](supabase/functions/ai-helper/index.ts). The Claude API key stays on Supabase's servers and never ships in the app. Only signed-in users can use the helper, and each one gets 20 uses a day (change it with an `AI_DAILY_LIMIT` secret). Without this step the app works the same, and those two buttons say the helper isn't set up.
+
+You'll need a Claude API key from the [Claude Console](https://platform.claude.com) (**API keys**). It bills your Console account per use.
+
+In the Supabase dashboard:
+
+1. **SQL Editor:** run [`20261210000000_ai_helper.sql`](supabase/migrations/20261210000000_ai_helper.sql). It adds the daily limit.
+2. **Edge Functions > Secrets:** add `ANTHROPIC_API_KEY` with your key.
+3. **Edge Functions > Deploy a new function > Via Editor:** name it `ai-helper`, replace the sample code with the contents of `supabase/functions/ai-helper/index.ts`, and deploy.
+4. Open the function's **Details** and turn off its JWT verification switch, then save. The function checks sign-in itself, and the gateway's older check can turn away valid sign-ins on projects using Supabase's newer keys.
+
+With the [Supabase CLI](https://supabase.com/docs/guides/cli) instead: `supabase secrets set ANTHROPIC_API_KEY=...`, then `supabase functions deploy ai-helper --no-verify-jwt`.
+
+Photos sent to Fill in from photo go to Anthropic to be read. The function doesn't store them.
+
 ## Scripts
 
 | Command | What it does |
@@ -89,15 +112,17 @@ src/
     credential/[id].tsx   Credential detail
     credential/edit.tsx   Add or edit a credential
     trip/edit.tsx         Log or edit a trip
-  components/             Header, buttons, fields, pickers, icons
+  components/             Header, buttons, fields, pickers, icons, the trip helper box
   lib/
-    logic.ts              Business rules: statuses, day counts, totals, validation (unit tested)
+    logic.ts              Business rules: statuses, day counts, totals, validation, checking AI fills (unit tested)
+    ai.ts                 Calls the ai-helper function
     data.tsx              Sign-in and data sync with Supabase
     photos.ts             Picking, shrinking, uploading and showing photos
     pdfBuild.ts           Summary and sign-off PDFs (unit tested)
     pdf.ts, files*.ts     Saving or sharing files on each platform
     theme.ts              Nautical chart colors (light) and night chart (dark)
 supabase/migrations/      Database schema and security rules
+supabase/functions/       ai-helper: the Edge Function that calls Claude
 ```
 
 ## Publishing
@@ -108,4 +133,4 @@ supabase/migrations/      Database schema and security rules
 
 ## Privacy
 
-Every row is tied to the signed-in user, and Supabase row level security means the database itself refuses to show or change anyone else's records. Photos live in a private bucket under each user's own folder and are shown through links that expire after an hour.
+Every row is tied to the signed-in user, and Supabase row level security means the database itself refuses to show or change anyone else's records. Photos live in a private bucket under each user's own folder and are shown through links that expire after an hour. The AI helpers send a photo or a trip description to Anthropic only when you press their button.

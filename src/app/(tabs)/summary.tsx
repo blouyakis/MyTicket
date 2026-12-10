@@ -1,11 +1,13 @@
 import * as Clipboard from 'expo-clipboard';
+import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { LogOutButton } from '../../components/LogOutButton';
 import { CopyIcon, DownloadIcon } from '../../components/icons';
 import { Body, Button, Field, H3, Input, PageHead, Panel, Row, Screen, useToast } from '../../components/ui';
-import { useAuth, useData } from '../../lib/data';
-import { buildSummaryText, byExpiration, credStatus, fmtDate, plural, todayStr, vesselTotals, type Credential } from '../../lib/logic';
+import { useAuth, useData, type ImportResult } from '../../lib/data';
+import { readPickedText } from '../../lib/files';
+import { buildSummaryText, byExpiration, credStatus, fmtDate, parseBackup, plural, todayStr, vesselTotals, type Credential } from '../../lib/logic';
 import { makeSummaryPdf } from '../../lib/pdf';
 import { fonts, usePalette } from '../../lib/theme';
 
@@ -13,10 +15,12 @@ export default function SummaryScreen() {
   const p = usePalette();
   const toast = useToast();
   const { session } = useAuth();
-  const { credentials, trips, profileName, saveProfileName, loading, refresh } = useData();
+  const { credentials, trips, profileName, saveProfileName, importBackup, loading, refresh } = useData();
   const [name, setName] = useState(profileName);
   const [includePhotos, setIncludePhotos] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importNote, setImportNote] = useState('');
 
   useEffect(() => { setName(profileName); }, [profileName]);
 
@@ -46,6 +50,21 @@ export default function SummaryScreen() {
     try { await makeSummaryPdf({ name: name.trim(), credentials, trips, includePhotos }); }
     catch { toast('The PDF couldn’t be made. Try again, or use Copy summary.'); }
     setPdfBusy(false);
+  }
+
+  async function importFile() {
+    const picked = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain'], copyToCacheDirectory: true });
+    if (picked.canceled || !picked.assets?.length) return;
+    setImportBusy(true);
+    setImportNote('');
+    try {
+      const backup = parseBackup(await readPickedText(picked.assets[0]));
+      const r = await importBackup(backup);
+      setImportNote(importSummary(r, backup.skipped, backup.photosSkipped));
+    } catch (e) {
+      setImportNote((e as Error).message || 'That backup couldn’t be read. Try again.');
+    }
+    setImportBusy(false);
   }
 
   const credRow = (c: Credential) => (
@@ -115,10 +134,35 @@ export default function SummaryScreen() {
       </View>
 
       <Panel style={{ marginTop: 28 }}>
+        <H3>Import a backup</H3>
+        <Body soft style={{ marginBottom: 12 }}>Bring in the .json backup saved from the earlier MyTicket. Anything already here is skipped, so it’s safe to import the same file twice.</Body>
+        <Row><Button small variant="line" label="Choose backup file" busy={importBusy} onPress={importFile} /></Row>
+        {importNote ? <Body style={{ marginTop: 12 }}>{importNote}</Body> : null}
+      </Panel>
+
+      <Panel style={{ marginTop: 16 }}>
         <H3>Account</H3>
         <Body soft style={{ marginBottom: 12 }}>{'Signed in as ' + (session?.user.email ?? '')}</Body>
         <Row><LogOutButton /></Row>
       </Panel>
     </Screen>
   );
+}
+
+function importSummary(r: ImportResult, skipped: string[], photosSkipped: number): string {
+  const parts: string[] = [];
+  if (r.credentials || r.trips) {
+    parts.push('Imported ' + [
+      r.credentials ? plural(r.credentials, 'credential') + (r.photos ? ' (' + plural(r.photos, 'photo') + ')' : '') : '',
+      r.trips ? plural(r.trips, 'trip') : '',
+    ].filter(Boolean).join(' and ') + '.');
+  } else {
+    parts.push('Nothing new to import.');
+  }
+  if (r.alreadyHere) parts.push(plural(r.alreadyHere, 'record') + ' already here, so skipped.');
+  if (r.failed) parts.push(plural(r.failed, 'record') + ' didn’t save. Check your connection and import again; saved ones won’t repeat.');
+  if (r.photoFailed) parts.push(plural(r.photoFailed, 'photo') + ' didn’t upload. Add it from the credential.');
+  if (photosSkipped) parts.push(plural(photosSkipped, 'photo') + ' wasn’t a JPEG, so add it from the credential.');
+  if (skipped.length) parts.push('Couldn’t read: ' + skipped.join('; ') + '.');
+  return parts.join(' ');
 }

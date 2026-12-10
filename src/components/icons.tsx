@@ -20,6 +20,7 @@ export const PlusIcon = make(['M12 5v14', 'M5 12h14']);
 export const CloseIcon = make(['M6 6l12 12', 'M18 6L6 18']);
 export const CopyIcon = make(['M9 9h11v11H9z', 'M5 15H4V4h11v1']);
 export const DownloadIcon = make(['M12 4v11', 'M7 10l5 5l5-5', 'M5 20h14']);
+export const SparkleIcon = make(['M10 3.5l1.6 4.4L16 9.5l-4.4 1.6L10 15.5l-1.6-4.4L4 9.5l4.4-1.6z', 'M18 14v6', 'M15 17h6']);
 export const ChevronIcon = make(['M6 9l6 6l6-6']);
 
 /** The magenta compass rose printed on every nautical chart. */
