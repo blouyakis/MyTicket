@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   credStatus, inclusiveDays, parseDate, tripDays, tripYear, tripsForYear, tripYears, vesselTotals,
   byExpiration, validateTrip, validateCredential, buildSummaryText, warnWindow, isRecoveryLink,
-  parseBackup, credentialMatchKey, tripMatchKey, cleanCredentialFill, cleanTripFill,
+  parseBackup, credentialMatchKey, tripMatchKey, cleanCredentialFill, cleanTripFill, buildBackup, isJpeg,
   type Credential, type Trip,
 } from './logic';
 
@@ -213,4 +213,33 @@ test('trip fill: text that isn’t a trip fills nothing', () => {
   const r = cleanTripFill({ understood: false, vessel: '', days: 0 }, ['Ocean Star'], TODAY);
   assert.deepEqual(r.fields, {});
   assert.match(r.warnings[0], /doesn’t read like a trip/);
+});
+
+test('a downloaded backup imports back with nothing lost', () => {
+  const creds = [
+    cred({ id: 'c1', name: 'Medical certificate', type: 'Medical', number: 'M-1', issueDate: '2026-02-12', expirationDate: '2031-02-12', issuer: 'USCG', warnDays: 180, photoPath: 'u/c1.jpg' }),
+    cred({ id: 'c2', name: 'TWIC', type: 'ID card', number: '', issueDate: '', expirationDate: '', issuer: '', warnDays: null }),
+  ];
+  const trips = [
+    trip({ vessel: 'Ocean Star', days: 10, startDate: '2026-10-05', endDate: '2026-10-14', role: 'Observer', notes: 'Wind farm' }),
+    trip({ vessel: 'Atlantic Prince', days: 2, year: 2025, role: 'Deckhand' }),
+  ];
+  const text = buildBackup({ name: ' Pat Doe ', credentials: creds, trips, photos: { c1: 'AAAA', gone: 'BBBB' }, exportedAt: '2026-12-10T00:00:00Z' });
+  const b = parseBackup(text);
+  assert.equal(b.profileName, 'Pat Doe');
+  assert.deepEqual(b.skipped, []);
+  assert.equal(b.photosSkipped, 0);
+  assert.deepEqual(b.credentials.map(c => c.input), creds.map(({ id, photoPath, createdAt, ...input }) => input));
+  assert.deepEqual(b.credentials.map(c => c.photoBase64), ['AAAA', null]);
+  assert.deepEqual(b.trips, trips.map(({ id, createdAt, ...input }) => input));
+  // importing it into the same account finds every record already there
+  assert.deepEqual(b.credentials.map(c => credentialMatchKey(c.input)), creds.map(credentialMatchKey));
+  assert.deepEqual(b.trips.map(tripMatchKey), trips.map(tripMatchKey));
+  // photos only for credentials in the file
+  assert.deepEqual(Object.keys(JSON.parse(text).photos), ['c1']);
+});
+
+test('isJpeg checks the file start', () => {
+  assert.equal(isJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0])), true);
+  assert.equal(isJpeg(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0])), false);
 });

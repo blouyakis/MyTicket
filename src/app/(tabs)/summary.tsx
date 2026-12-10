@@ -6,6 +6,7 @@ import { LogOutButton } from '../../components/LogOutButton';
 import { CopyIcon, DownloadIcon } from '../../components/icons';
 import { Body, Button, Field, H3, Input, PageHead, Panel, Row, Screen, useToast } from '../../components/ui';
 import { useAuth, useData, type ImportResult } from '../../lib/data';
+import { downloadBackup, saveSummaryText } from '../../lib/backup';
 import { readPickedText } from '../../lib/files';
 import { buildSummaryText, byExpiration, credStatus, fmtDate, parseBackup, plural, todayStr, vesselTotals, type Credential } from '../../lib/logic';
 import { makeSummaryPdf } from '../../lib/pdf';
@@ -15,11 +16,13 @@ export default function SummaryScreen() {
   const p = usePalette();
   const toast = useToast();
   const { session } = useAuth();
-  const { credentials, trips, profileName, saveProfileName, importBackup, loading, refresh } = useData();
+  const { credentials, trips, profileName, saveProfileName, importBackup, loading, loaded, loadError, refresh } = useData();
   const [name, setName] = useState(profileName);
   const [includePhotos, setIncludePhotos] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNote, setBackupNote] = useState('');
   const [importNote, setImportNote] = useState('');
 
   useEffect(() => { setName(profileName); }, [profileName]);
@@ -43,6 +46,24 @@ export default function SummaryScreen() {
     } catch {
       toast('Copying isn’t allowed here. Use Download PDF instead.');
     }
+  }
+
+  async function saveText() {
+    try { await saveSummaryText({ name: name.trim(), credentials, trips }); }
+    catch { toast('The text file couldn’t be saved. Try again, or use Copy summary.'); }
+  }
+
+  async function backup() {
+    setBackupBusy(true);
+    setBackupNote('');
+    try {
+      const { photosMissing } = await downloadBackup({ name: name.trim(), credentials, trips });
+      setBackupNote('Backup saved with ' + plural(credentials.length, 'credential') + ' and ' + plural(trips.length, 'trip') + '.'
+        + (photosMissing ? ' ' + plural(photosMissing, 'photo') + ' couldn’t be added. Check your connection and download again.' : ''));
+    } catch {
+      setBackupNote('The backup couldn’t be saved. Check your connection and try again.');
+    }
+    setBackupBusy(false);
   }
 
   async function pdf() {
@@ -87,6 +108,7 @@ export default function SummaryScreen() {
           <Row>
             <Button label="Download PDF" icon={DownloadIcon} busy={pdfBusy} onPress={pdf} />
             <Button variant="line" label="Copy summary" icon={CopyIcon} onPress={copy} />
+            <Button variant="line" label="Save as text file" onPress={saveText} />
           </Row>
         )} />
 
@@ -134,8 +156,15 @@ export default function SummaryScreen() {
       </View>
 
       <Panel style={{ marginTop: 28 }}>
+        <H3>Download a backup</H3>
+        <Body soft style={{ marginBottom: 12 }}>Save everything, photos included, as one .json file. Keep it somewhere safe, and use Import a backup to bring it back.</Body>
+        <Row><Button small variant="line" label="Download backup" icon={DownloadIcon} busy={backupBusy} disabled={!loaded || !!loadError} onPress={backup} /></Row>
+        {backupNote ? <Body style={{ marginTop: 12 }}>{backupNote}</Body> : null}
+      </Panel>
+
+      <Panel style={{ marginTop: 16 }}>
         <H3>Import a backup</H3>
-        <Body soft style={{ marginBottom: 12 }}>Bring in the .json backup saved from the earlier MyTicket. Anything already here is skipped, so it’s safe to import the same file twice.</Body>
+        <Body soft style={{ marginBottom: 12 }}>Bring in a .json backup saved from MyTicket, this app or the earlier one. Anything already here is skipped, so it’s safe to import the same file twice.</Body>
         <Row><Button small variant="line" label="Choose backup file" busy={importBusy} onPress={importFile} /></Row>
         {importNote ? <Body style={{ marginTop: 12 }}>{importNote}</Body> : null}
       </Panel>

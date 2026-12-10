@@ -322,6 +322,43 @@ export function parseBackup(text: string): ParsedBackup {
   return out;
 }
 
+/* ---------- Backup download (same format the import reads, and the artifact wrote) ---------- */
+
+/** True when the bytes start like a JPEG (FF D8 FF). Import only takes JPEG photos. */
+export function isJpeg(bytes: Uint8Array): boolean {
+  return bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+}
+
+/**
+ * Builds the backup file's text: profile, credentials, trips, and each credential's photo as a JPEG
+ * data URL keyed by credential id. parseBackup reads it back with nothing lost.
+ * photos maps credential id to base64 JPEG (no data: prefix).
+ */
+export function buildBackup(args: {
+  name: string; credentials: Credential[]; trips: Trip[]; photos: Record<string, string>; exportedAt?: string;
+}): string {
+  const photos: Record<string, string> = {};
+  for (const c of args.credentials) {
+    if (args.photos[c.id]) photos[c.id] = 'data:image/jpeg;base64,' + args.photos[c.id];
+  }
+  const data = {
+    app: 'MyTicket',
+    version: 1,
+    exportedAt: args.exportedAt ?? new Date().toISOString(),
+    profile: { name: args.name.trim() },
+    credentials: args.credentials.map(c => ({
+      id: c.id, name: c.name, type: c.type, number: c.number, issueDate: c.issueDate,
+      expirationDate: c.expirationDate, issuer: c.issuer, warnDays: c.warnDays, createdAt: c.createdAt,
+    })),
+    trips: args.trips.map(t => ({
+      id: t.id, vessel: t.vessel, days: t.days, startDate: t.startDate, endDate: t.endDate,
+      year: t.year, role: t.role, notes: t.notes, createdAt: t.createdAt,
+    })),
+    photos,
+  };
+  return JSON.stringify(data, null, 2);
+}
+
 /** Same credential, for skipping ones already saved when a backup is imported twice. */
 export function credentialMatchKey(c: Pick<Credential, 'name' | 'type' | 'number' | 'expirationDate'>): string {
   return [c.name.trim().toLowerCase(), c.type, c.number.trim().toLowerCase(), c.expirationDate].join('|');
