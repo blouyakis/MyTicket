@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   credStatus, inclusiveDays, parseDate, tripDays, tripYear, tripsForYear, tripYears, vesselTotals,
   byExpiration, validateTrip, validateCredential, buildSummaryText, warnWindow, isRecoveryLink,
-  parseBackup, credentialMatchKey, tripMatchKey, cleanCredentialFill, cleanTripFill, buildBackup, isJpeg,
+  parseBackup, credentialMatchKey, tripMatchKey, cleanCredentialFill, cleanTripFill, buildBackup, isJpeg, cautionList,
   type Credential, type Trip,
 } from './logic';
 import { checkPasswordChange } from './logic';
@@ -251,4 +251,25 @@ test('a downloaded backup imports back with nothing lost', () => {
 test('isJpeg checks the file start', () => {
   assert.equal(isJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0])), true);
   assert.equal(isJpeg(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0])), false);
+});
+
+test('Caution lists expired and expiring-soon credentials, soonest first, each by its own window', () => {
+  const today = '2026-12-10';
+  const list = cautionList([
+    cred({ name: 'Radar Observer (Unlimited)', expirationDate: '2027-03-17', warnDays: 120 }), // 97 days, 120-day window
+    cred({ name: 'Medical certificate', expirationDate: '2026-12-02' }),
+    cred({ name: 'TWIC', expirationDate: '2027-03-17' }), // 97 days, default 90: not yet
+    cred({ name: 'Master 200 GRT', expirationDate: '2027-02-01' }), // 53 days, default 90
+    cred({ name: 'STCW Basic Training', expirationDate: '2026-10-06' }),
+    cred({ name: 'No date', expirationDate: '' }),
+    cred({ name: 'Due today', expirationDate: today }),
+  ], today);
+  assert.deepEqual(list.map(i => i.credential.name + ': ' + i.text), [
+    'STCW Basic Training: expired 65 days ago (Oct 6, 2026)',
+    'Medical certificate: expired 8 days ago (Dec 2, 2026)',
+    'Due today: expires today (Dec 10, 2026)',
+    'Master 200 GRT: expires in 53 days (Feb 1, 2027)',
+    'Radar Observer (Unlimited): expires in 97 days (Mar 17, 2027)',
+  ]);
+  assert.deepEqual(cautionList([cred({ expirationDate: '2030-01-01' })], today), []);
 });

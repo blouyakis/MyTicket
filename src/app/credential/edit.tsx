@@ -132,11 +132,11 @@ function CredentialForm({ initial }: { initial: CredentialWithVersion | undefine
           <Image source={{ uri: preview }} accessibilityLabel={'Photo of ' + (f.name || 'this credential')} resizeMode="contain"
             style={{ width: '100%', maxWidth: 420, aspectRatio: 1.5, borderWidth: 1, borderColor: p.rule }} />
         ) : (
-          <Hint>Add a photo so you always have a copy on your phone.</Hint>
+          <Hint center>Add a photo of the credential. Claude can read the details from it for you.</Hint>
         )}
         <Row style={{ justifyContent: 'center' }}>
           {Platform.OS !== 'web' ? <Button small variant="line" icon={CameraIcon} label="Take photo" disabled={picking} onPress={() => choose('camera')} /> : null}
-          <Button small variant="line" label={preview ? 'Replace from library' : Platform.OS === 'web' ? 'Add photo' : 'Choose from library'} disabled={picking} onPress={() => choose('library')} />
+          <Button small variant="line" icon={Platform.OS === 'web' && !preview ? CameraIcon : undefined} label={preview ? 'Replace from library' : Platform.OS === 'web' ? 'Add photo' : 'Choose from library'} disabled={picking} onPress={() => choose('library')} />
           {preview ? <Button small variant="line" label="Remove photo" onPress={() => { setPhoto(null); setPreview(null); setReadNote(''); }} /> : null}
         </Row>
         {photoToRead ? (

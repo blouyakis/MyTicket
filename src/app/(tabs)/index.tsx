@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { CameraIcon, PlusIcon } from '../../components/icons';
 import { Banner, Body, Button, Empty, PageHead, Pill, Screen } from '../../components/ui';
 import { useData } from '../../lib/data';
-import { CREDENTIAL_TYPES, byExpiration, credStatus, fmtDate, needsAttention, SOON_DAYS } from '../../lib/logic';
+import { CREDENTIAL_TYPES, byExpiration, cautionList, credStatus, fmtDate, SOON_DAYS } from '../../lib/logic';
 import { fonts, statusColor, usePalette } from '../../lib/theme';
 
 export default function CredentialsScreen() {
@@ -15,7 +15,7 @@ export default function CredentialsScreen() {
   const sorted = useMemo(() => credentials.slice().sort(byExpiration), [credentials]);
   const typesHeld = CREDENTIAL_TYPES.filter(t => credentials.some(c => c.type === t));
   const shown = filter === 'All' ? sorted : sorted.filter(c => c.type === filter);
-  const attention = sorted.filter(c => needsAttention(c));
+  const attention = useMemo(() => cautionList(credentials), [credentials]);
 
   // If the last credential of the filtered type is deleted, fall back to All so the list never sits empty.
   useEffect(() => {
@@ -39,11 +39,11 @@ export default function CredentialsScreen() {
 
       {attention.length ? (
         <Banner title="Caution">
-          {attention.map(c => (
+          {attention.map(({ credential: c, text }) => (
             <Pressable key={c.id} accessibilityRole="link" onPress={() => router.push(`/credential/${c.id}`)} style={{ paddingVertical: 3 }}>
               <Text style={{ fontFamily: fonts.body, fontSize: 16, color: p.ink }}>
                 <Text style={{ fontFamily: fonts.bodySemi, textDecorationLine: 'underline' }}>{c.name}</Text>
-                {': ' + credStatus(c).label.toLowerCase()}{c.expirationDate ? ` (${fmtDate(c.expirationDate)})` : ''}
+                {': ' + text}
               </Text>
             </Pressable>
           ))}

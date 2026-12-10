@@ -137,6 +137,18 @@ export function byExpiration(a: Credential, b: Credential): number {
   return (a.name || '').localeCompare(b.name || '');
 }
 
+/**
+ * The Caution list on the Credentials tab: every credential that has expired or is inside its own warning
+ * window (default 90 days), soonest expiration first, each with the line shown, like
+ * "expires in 97 days (Mar 17, 2027)". Credentials with no expiration date never show here.
+ */
+export function cautionList<C extends Credential>(credentials: C[], today: string = todayStr()): { credential: C; text: string }[] {
+  return credentials
+    .filter(c => needsAttention(c, today))
+    .sort(byExpiration)
+    .map(c => ({ credential: c, text: credStatus(c, today).label.toLowerCase() + ' (' + fmtDate(c.expirationDate) + ')' }));
+}
+
 /* ---------- Trips (B2, C1) ---------- */
 
 /** Days that count for a trip: the inclusive date range when both dates exist, otherwise the days entered. */
