@@ -1,12 +1,13 @@
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { LogOutButton } from '../../components/LogOutButton';
 import { CopyIcon, DownloadIcon } from '../../components/icons';
 import { Body, Button, Field, H3, Input, PageHead, Panel, Row, Screen, useToast } from '../../components/ui';
 import { useAuth, useData, type ImportResult } from '../../lib/data';
 import { downloadBackup, saveSummaryText } from '../../lib/backup';
+import { confirmAction } from '../../lib/confirm';
 import { readPickedText } from '../../lib/files';
 import { buildSummaryText, byExpiration, credStatus, fmtDate, parseBackup, plural, todayStr, vesselTotals, type Credential } from '../../lib/logic';
 import { makeSummaryPdf } from '../../lib/pdf';
@@ -16,13 +17,15 @@ export default function SummaryScreen() {
   const p = usePalette();
   const toast = useToast();
   const { session } = useAuth();
-  const { credentials, trips, profileName, saveProfileName, importBackup, loading, loaded, loadError, refresh } = useData();
+  const { credentials, trips, profileName, saveProfileName, importBackup, clearAllData, loading, loaded, loadError, refresh } = useData();
   const [name, setName] = useState(profileName);
   const [includePhotos, setIncludePhotos] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupNote, setBackupNote] = useState('');
+  const [clearBusy, setClearBusy] = useState(false);
+  const [clearNote, setClearNote] = useState('');
   const [importNote, setImportNote] = useState('');
 
   useEffect(() => { setName(profileName); }, [profileName]);
@@ -64,6 +67,24 @@ export default function SummaryScreen() {
       setBackupNote('The backup couldn’t be saved. Check your connection and try again.');
     }
     setBackupBusy(false);
+  }
+
+  async function clearAll() {
+    const photos = credentials.filter(c => c.photoPath).length;
+    const what = [plural(credentials.length, 'credential'), plural(photos, 'photo'), plural(trips.length, 'trip')].join(', ');
+    const ok = await confirmAction('Clear all data?', 'This deletes ' + what + ' from your account. It can’t be undone. Download a backup first if you might want them back.', 'Delete everything');
+    if (!ok) return;
+    setClearBusy(true);
+    setClearNote('');
+    setBackupNote('');
+    setImportNote('');
+    try {
+      const r = await clearAllData();
+      setClearNote(r.photoFailed ? 'Your credentials and trips are cleared. Some photo files didn’t delete; press Clear all data again to finish.' : 'All your credentials, photos and trips are cleared.');
+    } catch (e) {
+      setClearNote((e as Error).message || 'Nothing was cleared. Check your connection and try again.');
+    }
+    setClearBusy(false);
   }
 
   async function pdf() {
@@ -156,17 +177,21 @@ export default function SummaryScreen() {
       </View>
 
       <Panel style={{ marginTop: 28 }}>
-        <H3>Download a backup</H3>
-        <Body soft style={{ marginBottom: 12 }}>Save everything, photos included, as one .json file. Keep it somewhere safe, and use Import a backup to bring it back.</Body>
-        <Row><Button small variant="line" label="Download backup" icon={DownloadIcon} busy={backupBusy} disabled={!loaded || !!loadError} onPress={backup} /></Row>
-        {backupNote ? <Body style={{ marginTop: 12 }}>{backupNote}</Body> : null}
-      </Panel>
-
-      <Panel style={{ marginTop: 16 }}>
-        <H3>Import a backup</H3>
-        <Body soft style={{ marginBottom: 12 }}>Bring in a .json backup saved from MyTicket, this app or the earlier one. Anything already here is skipped, so it’s safe to import the same file twice.</Body>
-        <Row><Button small variant="line" label="Choose backup file" busy={importBusy} onPress={importFile} /></Row>
-        {importNote ? <Body style={{ marginTop: 12 }}>{importNote}</Body> : null}
+        <H3>Your data</H3>
+        <DataRow title="Backup" text="One file with everything, photos included. Keep it somewhere safe, like your email. Restoring adds the backup’s records to what’s here, and skips any already here."
+          actions={(
+            <>
+              <Button small variant="line" label="Download backup" icon={DownloadIcon} busy={backupBusy} disabled={!loaded || !!loadError} onPress={backup} />
+              <Button small variant="line" label="Restore from backup" busy={importBusy} onPress={importFile} />
+            </>
+          )}>
+          {backupNote ? <Body style={{ marginTop: 8 }}>{backupNote}</Body> : null}
+          {importNote ? <Body style={{ marginTop: 8 }}>{importNote}</Body> : null}
+        </DataRow>
+        <DataRow last title="Clear all data" text="Deletes every credential, photo and trip from your account. Download a backup first if you might want them back."
+          actions={<Button small variant="danger" label="Clear all data" busy={clearBusy} disabled={!loaded || !!loadError} onPress={clearAll} />}>
+          {clearNote ? <Body style={{ marginTop: 8 }}>{clearNote}</Body> : null}
+        </DataRow>
       </Panel>
 
       <Panel style={{ marginTop: 16 }}>
@@ -175,6 +200,23 @@ export default function SummaryScreen() {
         <Row><LogOutButton /></Row>
       </Panel>
     </Screen>
+  );
+}
+
+/** One row of the Your data box: what it does on the left, its buttons on the right (below on a phone). */
+function DataRow({ title, text, actions, last, children }: { title: string; text: string; actions: ReactNode; last?: boolean; children?: ReactNode }) {
+  const p = usePalette();
+  return (
+    <View style={{ paddingVertical: 14, borderBottomWidth: last ? 0 : 1, borderColor: p.rule }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280 }}>
+          <Text style={{ fontFamily: fonts.bodySemi, fontSize: 17, color: p.ink, marginBottom: 4 }}>{title}</Text>
+          <Body soft>{text}</Body>
+        </View>
+        <Row>{actions}</Row>
+      </View>
+      {children}
+    </View>
   );
 }
 
