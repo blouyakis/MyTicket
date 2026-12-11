@@ -1,5 +1,13 @@
-import { Barlow_400Regular, Barlow_400Regular_Italic, Barlow_500Medium, Barlow_600SemiBold } from '@expo-google-fonts/barlow';
-import { IMFellEnglish_400Regular, IMFellEnglish_400Regular_Italic } from '@expo-google-fonts/im-fell-english';
+import {
+  Barlow_400Regular,
+  Barlow_400Regular_Italic,
+  Barlow_500Medium,
+  Barlow_600SemiBold,
+} from '@expo-google-fonts/barlow';
+import {
+  IMFellEnglish_400Regular,
+  IMFellEnglish_400Regular_Italic,
+} from '@expo-google-fonts/im-fell-english';
 import { useFonts } from 'expo-font';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -19,12 +27,27 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    IMFellEnglish_400Regular, IMFellEnglish_400Regular_Italic,
-    Barlow_400Regular, Barlow_400Regular_Italic, Barlow_500Medium, Barlow_600SemiBold,
+    IMFellEnglish_400Regular,
+    IMFellEnglish_400Regular_Italic,
+    Barlow_400Regular,
+    Barlow_400Regular_Italic,
+    Barlow_500Medium,
+    Barlow_600SemiBold,
   });
   const p = usePalette();
   if (!loaded && !error) {
-    return <View style={{ flex: 1, backgroundColor: p.paper, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={p.magenta} /></View>;
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: p.paper,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <ActivityIndicator color={p.magenta} />
+      </View>
+    );
   }
   return (
     <SafeAreaProvider>
@@ -44,7 +67,18 @@ function Routes() {
   const { session, ready, recovering } = useAuth();
   const p = usePalette();
   if (!ready) {
-    return <View style={{ flex: 1, backgroundColor: p.paper, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={p.magenta} /></View>;
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: p.paper,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <ActivityIndicator color={p.magenta} />
+      </View>
+    );
   }
   if (recovering) return <NewPassword />;
   const sheet = {
@@ -76,8 +110,13 @@ function SetupNeeded() {
   return (
     <View style={{ flex: 1, backgroundColor: p.paper, justifyContent: 'center', padding: 20 }}>
       <Panel style={{ maxWidth: 560, alignSelf: 'center', gap: 10 }}>
-        <Text style={{ fontFamily: fonts.serif, fontSize: 26, color: p.ink }}>Connect MyTicket to Supabase</Text>
-        <Body>Copy .env.example to .env.local and fill in your Supabase project URL and publishable key, then restart with npx expo start --clear.</Body>
+        <Text style={{ fontFamily: fonts.serif, fontSize: 26, color: p.ink }}>
+          Connect MyTicket to Supabase
+        </Text>
+        <Body>
+          Copy .env.example to .env.local and fill in your Supabase project URL and publishable key,
+          then restart with npx expo start --clear.
+        </Body>
         <Body soft>The README explains each step, including the database setup.</Body>
       </Panel>
     </View>

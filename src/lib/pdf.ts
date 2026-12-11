@@ -6,10 +6,18 @@ import { photoBytes } from './photos';
 
 /* ---------- Make and hand over ---------- */
 
-export async function makeSummaryPdf(args: { name: string; credentials: Credential[]; trips: Trip[]; includePhotos: boolean }) {
+export async function makeSummaryPdf(args: {
+  name: string;
+  credentials: Credential[];
+  trips: Trip[];
+  includePhotos: boolean;
+}) {
   const photos: PdfPhoto[] = [];
   if (args.includePhotos) {
-    for (const c of args.credentials.slice().sort(byExpiration).filter(c => c.photoPath)) {
+    for (const c of args.credentials
+      .slice()
+      .sort(byExpiration)
+      .filter((c) => c.photoPath)) {
       try {
         const bytes = await photoBytes(c.photoPath!);
         if (bytes) photos.push({ cred: c, bytes });
@@ -22,7 +30,16 @@ export async function makeSummaryPdf(args: { name: string; credentials: Credenti
   await deliverFile(bytes, 'myticket-summary-' + todayStr() + '.pdf', 'application/pdf');
 }
 
-export async function makeSignoffPdf(args: { name: string; vesselName: string; trips: Trip[]; period: string }) {
+export async function makeSignoffPdf(args: {
+  name: string;
+  vesselName: string;
+  trips: Trip[];
+  period: string;
+}) {
   const bytes = await buildSignoffPdf(args);
-  await deliverFile(bytes, 'signoff-' + slug(args.vesselName) + '-' + todayStr() + '.pdf', 'application/pdf');
+  await deliverFile(
+    bytes,
+    'signoff-' + slug(args.vesselName) + '-' + todayStr() + '.pdf',
+    'application/pdf',
+  );
 }

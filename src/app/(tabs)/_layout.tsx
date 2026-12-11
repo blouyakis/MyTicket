@@ -18,7 +18,10 @@ const TABS = [
 
 // On the web, hold the app to the visible window so only the page content scrolls and the tabs stay put.
 // 100dvh is the height a phone browser actually shows, without the part hidden behind its toolbar.
-const webFrame = Platform.OS === 'web' ? ({ height: '100dvh', maxHeight: '100dvh', overflow: 'hidden' } as unknown as ViewStyle) : null;
+const webFrame =
+  Platform.OS === 'web'
+    ? ({ height: '100dvh', maxHeight: '100dvh', overflow: 'hidden' } as unknown as ViewStyle)
+    : null;
 
 export default function TabsLayout() {
   const p = usePalette();
@@ -31,30 +34,70 @@ export default function TabsLayout() {
     <View style={[{ flex: 1, backgroundColor: p.paper }, webFrame]}>
       <ChartHeader account />
       {wide ? <TopTabs attention={attention} /> : null}
-      <Tabs screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: p.paper },
-        // Wide screens use the tabs across the top instead.
-        tabBarStyle: wide ? { display: 'none' } : { backgroundColor: p.paper, borderTopColor: p.ink, borderTopWidth: 1.5, minHeight: 60 },
-        tabBarActiveTintColor: p.ink,
-        tabBarInactiveTintColor: p.inkSoft,
-        tabBarLabelStyle: { fontFamily: fonts.bodySemi, fontSize: 13 },
-      }}>
-        <Tabs.Screen name="index" options={{
-          title: 'Credentials',
-          tabBarIcon: ({ color }) => (
-            <View>
-              <TicketIcon color={String(color)} />
-              {attention ? (
-                <View accessibilityLabel={attention + ' need attention'} style={{ position: 'absolute', top: -5, right: -12, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: p.magenta, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-                  <Text style={{ color: p.paper, fontFamily: fonts.bodySemi, fontSize: 11 }}>{attention}</Text>
-                </View>
-              ) : null}
-            </View>
-          ),
-        }} />
-        <Tabs.Screen name="sea-time" options={{ title: 'Sea time', tabBarIcon: ({ color }) => <WheelIcon color={String(color)} /> }} />
-        <Tabs.Screen name="summary" options={{ title: 'Summary', tabBarIcon: ({ color }) => <SummaryIcon color={String(color)} /> }} />
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: p.paper },
+          // Wide screens use the tabs across the top instead.
+          tabBarStyle: wide
+            ? { display: 'none' }
+            : {
+                backgroundColor: p.paper,
+                borderTopColor: p.ink,
+                borderTopWidth: 1.5,
+                minHeight: 60,
+              },
+          tabBarActiveTintColor: p.ink,
+          tabBarInactiveTintColor: p.inkSoft,
+          tabBarLabelStyle: { fontFamily: fonts.bodySemi, fontSize: 13 },
+        }}
+      >
+        <Tabs.Screen
+          name="index"
+          options={{
+            title: 'Credentials',
+            tabBarIcon: ({ color }) => (
+              <View>
+                <TicketIcon color={String(color)} />
+                {attention ? (
+                  <View
+                    accessibilityLabel={attention + ' need attention'}
+                    style={{
+                      position: 'absolute',
+                      top: -5,
+                      right: -12,
+                      minWidth: 18,
+                      height: 18,
+                      borderRadius: 9,
+                      backgroundColor: p.magenta,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      paddingHorizontal: 4,
+                    }}
+                  >
+                    <Text style={{ color: p.paper, fontFamily: fonts.bodySemi, fontSize: 11 }}>
+                      {attention}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="sea-time"
+          options={{
+            title: 'Sea time',
+            tabBarIcon: ({ color }) => <WheelIcon color={String(color)} />,
+          }}
+        />
+        <Tabs.Screen
+          name="summary"
+          options={{
+            title: 'Summary',
+            tabBarIcon: ({ color }) => <SummaryIcon color={String(color)} />,
+          }}
+        />
       </Tabs>
     </View>
   );
@@ -64,22 +107,71 @@ export default function TabsLayout() {
 function TopTabs({ attention }: { attention: number }) {
   const p = usePalette();
   const path = usePathname();
-  const current = TABS.find(t => t.href !== '/' && path.startsWith(t.href))?.href ?? '/';
+  const current = TABS.find((t) => t.href !== '/' && path.startsWith(t.href))?.href ?? '/';
 
   return (
     <View style={{ backgroundColor: p.paper, borderBottomWidth: 1, borderColor: p.rule }}>
-      <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 28, paddingHorizontal: 16, width: '100%', maxWidth: 980, alignSelf: 'center' }}>
-        {TABS.map(t => {
+      <View
+        accessibilityRole="tablist"
+        style={{
+          flexDirection: 'row',
+          gap: 28,
+          paddingHorizontal: 16,
+          width: '100%',
+          maxWidth: 980,
+          alignSelf: 'center',
+        }}
+      >
+        {TABS.map((t) => {
           const on = current === t.href;
           return (
-            <Pressable key={t.name} accessibilityRole="tab" accessibilityState={{ selected: on }}
-              accessibilityLabel={t.name === 'index' && attention ? `${t.title}, ${attention} need attention` : t.title}
-              onPress={() => { if (!on) router.navigate(t.href); }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 14, paddingBottom: 11, borderBottomWidth: 3, borderColor: on ? p.magenta : 'transparent', marginBottom: -1 }}>
-              <Text style={{ fontFamily: on ? fonts.bodySemi : fonts.body, fontSize: 18, color: on ? p.ink : p.inkSoft }}>{t.title}</Text>
+            <Pressable
+              key={t.name}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={
+                t.name === 'index' && attention
+                  ? `${t.title}, ${attention} need attention`
+                  : t.title
+              }
+              onPress={() => {
+                if (!on) router.navigate(t.href);
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                paddingTop: 14,
+                paddingBottom: 11,
+                borderBottomWidth: 3,
+                borderColor: on ? p.magenta : 'transparent',
+                marginBottom: -1,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: on ? fonts.bodySemi : fonts.body,
+                  fontSize: 18,
+                  color: on ? p.ink : p.inkSoft,
+                }}
+              >
+                {t.title}
+              </Text>
               {t.name === 'index' && attention ? (
-                <View style={{ minWidth: 22, height: 22, borderRadius: 11, backgroundColor: p.magenta, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 }}>
-                  <Text style={{ color: p.paper, fontFamily: fonts.bodySemi, fontSize: 12 }}>{attention}</Text>
+                <View
+                  style={{
+                    minWidth: 22,
+                    height: 22,
+                    borderRadius: 11,
+                    backgroundColor: p.magenta,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 5,
+                  }}
+                >
+                  <Text style={{ color: p.paper, fontFamily: fonts.bodySemi, fontSize: 12 }}>
+                    {attention}
+                  </Text>
                 </View>
               ) : null}
             </Pressable>

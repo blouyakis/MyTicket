@@ -3,9 +3,11 @@
 Read `AGENTS.md` too: it covers Expo SDK 58 rules (use `npx expo install`, fetch versioned docs, never edit `ios/`/`android/`).
 
 ## What this is
+
 A mariner's credential and sea-time tracker: Expo Router app for iOS, Android and web, backed by Supabase. Ported from a single-file Claude artifact; keep behavior consistent with it unless asked.
 
 ## Rules that matter
+
 - Business rules live in `src/lib/logic.ts` and are unit tested in `src/lib/logic.test.ts`. Change rules there, not in screens, and add a test.
   - Trip days: when both dates exist they decide the count, inclusive of first and last day (`tripDays`). Days entered by hand only count when a date is missing.
   - A trip's year comes from its dates, else its year-only field. Trips with neither show under every year filter, with a note.
@@ -20,6 +22,7 @@ A mariner's credential and sea-time tracker: Expo Router app for iOS, Android an
 - UI copy: plain, short, mariner-friendly. Errors say what happened and what to do.
 
 ## Commands
+
 - `npm test`: unit tests (Node test runner via tsx)
 - `npm run typecheck`
 - `npx expo start`: dev server (needs `.env.local`; see README)

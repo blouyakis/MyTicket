@@ -16,19 +16,25 @@ const MAX_SIDE = 1600;
 export async function pickPhoto(source: 'camera' | 'library'): Promise<PreparedPhoto | null> {
   if (source === 'camera' && Platform.OS !== 'web') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) throw new Error('MyTicket needs camera access to take a photo. Turn it on in your phone’s Settings.');
+    if (!perm.granted)
+      throw new Error(
+        'MyTicket needs camera access to take a photo. Turn it on in your phone’s Settings.',
+      );
   }
   const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
-  const result = source === 'camera' && Platform.OS !== 'web'
-    ? await ImagePicker.launchCameraAsync(options)
-    : await ImagePicker.launchImageLibraryAsync(options);
+  const result =
+    source === 'camera' && Platform.OS !== 'web'
+      ? await ImagePicker.launchCameraAsync(options)
+      : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled || !result.assets?.length) return null;
   const asset = result.assets[0];
 
   const context = ImageManipulator.manipulate(asset.uri);
   const longSide = Math.max(asset.width || 0, asset.height || 0);
   if (!longSide || longSide > MAX_SIDE) {
-    context.resize((asset.width || 1) >= (asset.height || 0) ? { width: MAX_SIDE } : { height: MAX_SIDE });
+    context.resize(
+      (asset.width || 1) >= (asset.height || 0) ? { width: MAX_SIDE } : { height: MAX_SIDE },
+    );
   }
   const image = await context.renderAsync();
   const saved = await image.saveAsync({ compress: 0.72, format: SaveFormat.JPEG, base64: true });

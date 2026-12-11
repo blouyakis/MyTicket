@@ -13,7 +13,11 @@ export function LogOutButton({ small = true }: { small?: boolean }) {
   const [busy, setBusy] = useState(false);
 
   async function logOut() {
-    const ok = await confirmAction('Log out of MyTicket?', 'Your records stay saved in your account. Sign in again to see them.', 'Log out');
+    const ok = await confirmAction(
+      'Log out of MyTicket?',
+      'Your records stay saved in your account. Sign in again to see them.',
+      'Log out',
+    );
     if (!ok) return;
     setBusy(true);
     try {

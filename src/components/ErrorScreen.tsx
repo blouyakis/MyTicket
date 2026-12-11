@@ -16,10 +16,25 @@ export function ErrorScreen({ retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, backgroundColor: p.paper, justifyContent: 'center', padding: 20 }}>
       <View style={{ maxWidth: 480, width: '100%', alignSelf: 'center', gap: 10 }}>
-        <Text accessibilityRole="header" style={{ fontSize: 24, fontWeight: '600', color: p.ink }}>This page didn’t load</Text>
-        <Text style={{ fontSize: 16, lineHeight: 22, color: p.ink }}>Reload MyTicket to try again. Your saved records are safe.</Text>
-        <Pressable accessibilityRole="button" onPress={reload}
-          style={({ pressed }) => ({ alignSelf: 'flex-start', marginTop: 6, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 4, backgroundColor: p.ink, opacity: pressed ? 0.8 : 1 })}>
+        <Text accessibilityRole="header" style={{ fontSize: 24, fontWeight: '600', color: p.ink }}>
+          This page didn’t load
+        </Text>
+        <Text style={{ fontSize: 16, lineHeight: 22, color: p.ink }}>
+          Reload MyTicket to try again. Your saved records are safe.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={reload}
+          style={({ pressed }) => ({
+            alignSelf: 'flex-start',
+            marginTop: 6,
+            paddingVertical: 10,
+            paddingHorizontal: 18,
+            borderRadius: 4,
+            backgroundColor: p.ink,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
           <Text style={{ fontSize: 16, fontWeight: '600', color: p.onInk }}>Reload</Text>
         </Pressable>
       </View>

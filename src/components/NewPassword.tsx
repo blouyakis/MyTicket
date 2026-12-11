@@ -15,7 +15,10 @@ export function NewPassword() {
 
   async function save() {
     setError('');
-    if (password.length < 8) { setError('Use a password of at least 8 characters.'); return; }
+    if (password.length < 8) {
+      setError('Use a password of at least 8 characters.');
+      return;
+    }
     setBusy(true);
     try {
       await setNewPassword(password);
@@ -26,20 +29,46 @@ export function NewPassword() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: p.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: p.paper }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <ChartHeader />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 28 }}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: 16, paddingTop: 28 }}
+      >
         <Panel style={{ width: '100%', maxWidth: 440, alignSelf: 'center' }}>
-          <Text accessibilityRole="header" style={{ fontFamily: fonts.serifItalic, fontSize: 28, color: p.ink, marginBottom: 4 }}>Choose a new password</Text>
-          <Body soft style={{ marginBottom: 16 }}>You opened a password reset link. Set your new password to finish.</Body>
+          <Text
+            accessibilityRole="header"
+            style={{ fontFamily: fonts.serifItalic, fontSize: 28, color: p.ink, marginBottom: 4 }}
+          >
+            Choose a new password
+          </Text>
+          <Body soft style={{ marginBottom: 16 }}>
+            You opened a password reset link. Set your new password to finish.
+          </Body>
           <Field label="New password" hint="At least 8 characters.">
-            <Input value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword"
-              accessibilityLabel="New password" onSubmitEditing={save} />
+            <Input
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              accessibilityLabel="New password"
+              onSubmitEditing={save}
+            />
           </Field>
           {error ? <Hint error>{error}</Hint> : null}
           <View style={{ gap: 10, marginTop: 14 }}>
             <Button label="Save new password" onPress={save} busy={busy} />
-            <Button variant="line" small label="Keep my old password" disabled={busy} onPress={skipNewPassword} />
+            <Button
+              variant="line"
+              small
+              label="Keep my old password"
+              disabled={busy}
+              onPress={skipNewPassword}
+            />
           </View>
         </Panel>
       </ScrollView>
