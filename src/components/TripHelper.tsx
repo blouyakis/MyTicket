@@ -17,7 +17,10 @@ export function TripHelper({ vessels }: { vessels: string[] }) {
   const [problem, setProblem] = useState('');
 
   async function fill() {
-    if (!text.trim()) { setProblem('Describe the trip first.'); return; }
+    if (!text.trim()) {
+      setProblem('Describe the trip first.');
+      return;
+    }
     setBusy(true);
     setProblem('');
     try {
@@ -37,14 +40,32 @@ export function TripHelper({ vessels }: { vessels: string[] }) {
   return (
     <Panel style={{ marginBottom: 22 }}>
       <H3>Just back from a trip?</H3>
-      <Body soft style={{ marginBottom: 10 }}>Describe it in your own words. Claude fills in the log entry and you check it before saving.</Body>
-      <Input accessibilityLabel="Describe your trip" value={text} onChangeText={t => { setText(t); if (problem) setProblem(''); }}
-        multiline maxLength={1000} placeholder="e.g. 6 days on the Ocean Star as deckhand, Oct 5 to Oct 10"
-        error={!!problem} style={{ minHeight: 76, textAlignVertical: 'top' }} />
+      <Body soft style={{ marginBottom: 10 }}>
+        Describe it in your own words. Claude fills in the log entry and you check it before saving.
+      </Body>
+      <Input
+        accessibilityLabel="Describe your trip"
+        value={text}
+        onChangeText={(t) => {
+          setText(t);
+          if (problem) setProblem('');
+        }}
+        multiline
+        maxLength={1000}
+        placeholder="e.g. 6 days on the Ocean Star as deckhand, Oct 5 to Oct 10"
+        error={!!problem}
+        style={{ minHeight: 76, textAlignVertical: 'top' }}
+      />
       {problem ? <Hint error>{problem}</Hint> : null}
       <View style={{ flexDirection: 'row', marginTop: 12 }}>
-        <Button variant="line" icon={SparkleIcon} label={busy ? 'Filling in…' : 'Fill in trip'} busy={busy} onPress={fill}
-          style={{ borderStyle: 'dashed', borderColor: p.magenta }} />
+        <Button
+          variant="line"
+          icon={SparkleIcon}
+          label={busy ? 'Filling in…' : 'Fill in trip'}
+          busy={busy}
+          onPress={fill}
+          style={{ borderStyle: 'dashed', borderColor: p.magenta }}
+        />
       </View>
     </Panel>
   );

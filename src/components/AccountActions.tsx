@@ -21,7 +21,10 @@ export function AccountActions() {
 
   function close() {
     setOpen(false);
-    setCurrent(''); setNext(''); setAgain(''); setError('');
+    setCurrent('');
+    setNext('');
+    setAgain('');
+    setError('');
   }
 
   async function save() {
@@ -42,22 +45,43 @@ export function AccountActions() {
   return (
     <View>
       <Row>
-        {open ? null : <Button small variant="line" label="Change password" onPress={() => setOpen(true)} />}
+        {open ? null : (
+          <Button small variant="line" label="Change password" onPress={() => setOpen(true)} />
+        )}
         <LogOutButton />
       </Row>
       {open ? (
         <View style={{ marginTop: 16, maxWidth: 440 }}>
           <Field label="Current password">
-            <Input value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" textContentType="password"
-              accessibilityLabel="Current password" />
+            <Input
+              value={current}
+              onChangeText={setCurrent}
+              secureTextEntry
+              autoComplete="current-password"
+              textContentType="password"
+              accessibilityLabel="Current password"
+            />
           </Field>
           <Field label="New password" hint={'At least ' + PASSWORD_MIN + ' characters.'}>
-            <Input value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" textContentType="newPassword"
-              accessibilityLabel="New password" />
+            <Input
+              value={next}
+              onChangeText={setNext}
+              secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              accessibilityLabel="New password"
+            />
           </Field>
           <Field label="New password again">
-            <Input value={again} onChangeText={setAgain} secureTextEntry autoComplete="new-password" textContentType="newPassword"
-              accessibilityLabel="New password again" onSubmitEditing={save} />
+            <Input
+              value={again}
+              onChangeText={setAgain}
+              secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              accessibilityLabel="New password again"
+              onSubmitEditing={save}
+            />
           </Field>
           {error ? <Hint error>{error}</Hint> : null}
           <Row style={{ marginTop: 6 }}>

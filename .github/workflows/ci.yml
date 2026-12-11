@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, typecheck, test, audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Lint (ESLint)
+        run: npm run lint
+      - name: Format (Prettier)
+        run: npm run format:check
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Security scan
+        # High and critical only: the moderate findings today are inside Expo's own dependencies.
+        run: npm audit --omit=dev --audit-level=high
+      - name: Web build
+        run: npm run build:web
+
+  edge-function:
+    name: Edge function (deno check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      # The root package.json would make Deno look in node_modules; the function uses npm: imports from its own cache.
+      - run: deno check --node-modules-dir=none supabase/functions/ai-helper/index.ts

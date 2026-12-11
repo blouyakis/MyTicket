@@ -6,15 +6,15 @@ MyTicket keeps a mariner's licenses, certificates and medical card in one list o
 
 ## Features
 
-| | |
-|---|---|
-| **Credentials** | Add, edit and delete. Soonest expiration first, marked valid, expiring soon or expired. A Caution box and tab badge flag what needs attention. Filter by type. Each credential can have its own warning window (30 days to a year; 90 days by default). |
-| **Photos** | Take a photo or choose one; it's shrunk on the phone and kept in private storage only you can open. Save or share it from the credential. |
-| **Sea time** | Log each trip with vessel, dates or just the number of days (and optionally the year), role and notes. Dates count the first and last day. Totals per vessel, filtered by year, with vessel names matched regardless of capitals and spaces. |
-| **Sign-off sheet** | A PDF for one vessel's owner: every trip aboard, the total, and lines for name, signature and date. |
-| **Summary** | One page of current credentials and sea time to show a captain, copy into a message, or download as a PDF (with credential photos if you want them). |
-| **Accounts** | Email and password sign-in. Your records follow you to any device. |
-| **Import a backup** | On the Summary tab, bring in the `.json` backup saved from the MyTicket artifact: credentials, their photos, trips and your name. Records already in your account are skipped, so importing the same file twice is safe. |
+|                     |                                                                                                                                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Credentials**     | Add, edit and delete. Soonest expiration first, marked valid, expiring soon or expired. A Caution box and tab badge flag what needs attention. Filter by type. Each credential can have its own warning window (30 days to a year; 90 days by default). |
+| **Photos**          | Take a photo or choose one; it's shrunk on the phone and kept in private storage only you can open. Save or share it from the credential.                                                                                                               |
+| **Sea time**        | Log each trip with vessel, dates or just the number of days (and optionally the year), role and notes. Dates count the first and last day. Totals per vessel, filtered by year, with vessel names matched regardless of capitals and spaces.            |
+| **Sign-off sheet**  | A PDF for one vessel's owner: every trip aboard, the total, and lines for name, signature and date.                                                                                                                                                     |
+| **Summary**         | One page of current credentials and sea time to show a captain, copy into a message, or download as a PDF (with credential photos if you want them).                                                                                                    |
+| **Accounts**        | Email and password sign-in. Your records follow you to any device.                                                                                                                                                                                      |
+| **Import a backup** | On the Summary tab, bring in the `.json` backup saved from the MyTicket artifact: credentials, their photos, trips and your name. Records already in your account are skipped, so importing the same file twice is safe.                                |
 
 | **Fill in from photo** | On the credential form, Claude reads the photo and fills in the name, type, number, dates and issuer. It's told never to guess a date or number. Filled fields are marked until you change them, and nothing saves until you press Save. Needs the AI helper set up (below). |
 | **Just back from a trip?** | At the top of Sea time, describe a trip in your own words ("6 days on the Ocean Star as deckhand, Oct 5 to Oct 10") and Claude fills in the Log a trip form, using the vessel names you've already logged. If the days you typed don't match the dates, it says so; the dates decide. Needs the AI helper set up (below). |
@@ -93,13 +93,13 @@ Photos sent to Fill in from photo go to Anthropic to be read. The function doesn
 
 ## Scripts
 
-| Command | What it does |
-|---|---|
-| `npm start` | Start the development server |
-| `npm run web` | Open the web version |
-| `npm test` | Unit tests for the business rules and PDFs |
-| `npm run typecheck` | TypeScript check |
-| `npm run build:web` | Export the web app to `dist/` for hosting |
+| Command             | What it does                               |
+| ------------------- | ------------------------------------------ |
+| `npm start`         | Start the development server               |
+| `npm run web`       | Open the web version                       |
+| `npm test`          | Unit tests for the business rules and PDFs |
+| `npm run typecheck` | TypeScript check                           |
+| `npm run build:web` | Export the web app to `dist/` for hosting  |
 
 ## Project layout
 
