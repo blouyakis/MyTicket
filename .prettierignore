@@ -1,0 +1,7 @@
+dist/
+.expo/
+node_modules/
+package-lock.json
+supabase/functions/
+ios/
+android/

@@ -3,14 +3,13 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Text, View } from 'react-native';
 import { DownloadIcon } from '../../components/icons';
 import { LoadingOrMissing } from '../../components/Missing';
-import { Button, Hint, Row, Screen } from '../../components/ui';
+import { Button, Hint, Row, Screen, useToast } from '../../components/ui';
 import { useData } from '../../lib/data';
 import { deliverFile } from '../../lib/files';
 import { credStatus, fmtDate, slug, warnLabel } from '../../lib/logic';
 import { closeSheet } from '../../lib/nav';
 import { photoBytes, photoUrl } from '../../lib/photos';
 import { fonts, statusColor, usePalette } from '../../lib/theme';
-import { useToast } from '../../components/ui';
 
 export default function CredentialDetail() {
   const p = usePalette();
