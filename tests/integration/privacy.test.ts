@@ -56,6 +56,7 @@ const samples: Record<'credentials' | 'trips', Sample> = {
 
 for (const [table, { row, change, bobsChange }] of Object.entries(samples)) {
   describe(table, () => {
+    // The first test adds Alice's row and the rest reuse it, so run these in order and together.
     let aliceRowId: string;
 
     test('a mariner can add, read, change and delete their own', async () => {

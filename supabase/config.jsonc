@@ -461,9 +461,11 @@
     "deno_version": 2,
 
     // Used only by the local copy that the integration tests run against.
-    // The tests never let a request reach Claude, so the key is a placeholder.
+    // The tests never let a request reach Claude, so the key is a placeholder. If one ever got through,
+    // ANTHROPIC_BASE_URL points the Anthropic SDK at a closed local port, so it fails without leaving the machine.
     "secrets": {
       "ANTHROPIC_API_KEY": "placeholder-not-a-real-key",
+      "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
       "AI_DAILY_LIMIT": "2"
     },
   },

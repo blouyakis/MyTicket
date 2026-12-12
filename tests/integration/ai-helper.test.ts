@@ -120,12 +120,20 @@ describe('ai-helper function', () => {
   });
 
   test('stops at the daily limit, before asking Claude', async () => {
-    // Use up Carol's day first. If this didn't reach 0, the next call would go on to Claude, so stop here.
-    await useOne(carol);
-    assert.equal((await useOne(carol)).data, 0, 'Carol’s limit is used up');
+    // Put Carol far past any limit first, so this request is refused whatever limit the function is using
+    // and can never go on to Claude.
+    const today = new Date().toISOString().slice(0, 10); // UTC, as use_ai_helper counts
+    const used = await admin.from('ai_usage').upsert({ user_id: carol.id, day: today, uses: 1000 });
+    assert.equal(used.error, null);
 
     const r = await callFunction(trip, carol.token);
     assert.equal(r.status, 429);
-    assert.deepEqual(await r.json(), { error: 'limit', limit: LIMIT });
+    const body = await r.json();
+    assert.equal(body.error, 'limit');
+    assert.equal(
+      body.limit,
+      LIMIT,
+      'the function uses AI_DAILY_LIMIT=2 from supabase/config.jsonc',
+    );
   });
 });
