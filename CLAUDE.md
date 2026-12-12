@@ -24,6 +24,7 @@ A mariner's credential and sea-time tracker: Expo Router app for iOS, Android an
 ## Commands
 
 - `npm test`: unit tests (Node test runner via tsx)
+- `npm run test:integration`: privacy (row level security), storage and AI daily-limit tests in `tests/integration/`, against a local Supabase (`npx supabase start`; ports 553xx, set in `supabase/config.jsonc`). Add a test there when a migration adds a table, policy or function.
 - `npm run typecheck`
 - `npm run lint` (ESLint, eslint-config-expo) and `npm run format` (Prettier); CI runs both, plus `deno check` on the edge function
 - `npx expo start`: dev server (needs `.env.local`; see README)

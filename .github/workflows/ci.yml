@@ -44,3 +44,25 @@ jobs:
           deno-version: v2.x
       # The root package.json would make Deno look in node_modules; the function uses npm: imports from its own cache.
       - run: deno check --node-modules-dir=none supabase/functions/ai-helper/index.ts
+
+  integration:
+    name: Integration (Supabase)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Start local Supabase from the migrations
+        # Only what the tests use: database, sign-in, API, storage, gateway and edge functions.
+        run: npx supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor
+      - name: Integration tests (privacy rules, AI daily limit, ai-helper function)
+        run: npm run test:integration
+      - name: Edge function logs
+        if: failure()
+        run: docker logs $(docker ps -qf name=supabase_edge_runtime) 2>&1 | tail -100
+      - name: Stop Supabase
+        if: always()
+        run: npx supabase stop --no-backup
