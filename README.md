@@ -93,13 +93,15 @@ Photos sent to Fill in from photo go to Anthropic to be read. The function doesn
 
 ## Scripts
 
-| Command             | What it does                               |
-| ------------------- | ------------------------------------------ |
-| `npm start`         | Start the development server               |
-| `npm run web`       | Open the web version                       |
-| `npm test`          | Unit tests for the business rules and PDFs |
-| `npm run typecheck` | TypeScript check                           |
-| `npm run build:web` | Export the web app to `dist/` for hosting  |
+| Command                    | What it does                                                                                       |
+| -------------------------- | -------------------------------------------------------------------------------------------------- |
+| `npm start`                | Start the development server                                                                       |
+| `npm run web`              | Open the web version                                                                               |
+| `npm test`                 | Unit tests for the business rules and PDFs                                                         |
+| `npm run test:integration` | Privacy and AI-limit tests against a local Supabase (run `npx supabase start` first; needs Docker) |
+| `npm run typecheck`        | TypeScript check                                                                                   |
+| `npm run lint`             | ESLint and Prettier                                                                                |
+| `npm run build:web`        | Export the web app to `dist/` for hosting                                                          |
 
 ## Project layout
 

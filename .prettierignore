@@ -5,3 +5,4 @@ package-lock.json
 supabase/functions/
 ios/
 android/
+supabase/config.jsonc
