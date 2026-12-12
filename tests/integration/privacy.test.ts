@@ -72,6 +72,7 @@ for (const [table, { row, change, bobsChange }] of Object.entries(samples)) {
       assert.equal(changed.data?.length, 1);
 
       const temp = await alice.client.from(table).insert(row).select().single();
+      assert.equal(temp.error, null);
       const deleted = await alice.client.from(table).delete().eq('id', temp.data.id).select();
       assert.equal(deleted.data?.length, 1);
     });
@@ -101,6 +102,7 @@ for (const [table, { row, change, bobsChange }] of Object.entries(samples)) {
       assert.equal(planted.error?.code, PERMISSION_DENIED);
 
       const ownRow = await bob.client.from(table).insert(row).select().single();
+      assert.equal(ownRow.error, null);
       const moved = await bob.client
         .from(table)
         .update({ user_id: alice.id })

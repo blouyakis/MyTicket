@@ -74,7 +74,13 @@ describe('daily limit (use_ai_helper)', () => {
 
   test('a signed-out visitor can’t use it', async () => {
     const r = await anon().rpc('use_ai_helper', { daily_limit: LIMIT });
-    assert.ok(r.error);
+    assert.equal(r.error?.code, PERMISSION_DENIED);
+  });
+
+  test('a signed-out visitor can’t see anyone’s counts', async () => {
+    const r = await anon().from('ai_usage').select();
+    if (r.error) assert.equal(r.error.code, PERMISSION_DENIED);
+    else assert.deepEqual(r.data, []);
   });
 });
 
